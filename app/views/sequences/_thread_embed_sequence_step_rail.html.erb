@@ -8,10 +8,12 @@
       draggable="false"
       class="workspace-thread-tf-order-btn workspace-thread-tf-drag-handle thread-embed-sequence-step-drag-handle"
       title="Step actions · drag to reorder"
-      aria-label="Step actions. Click for menu."
+      aria-label="Step actions. Click for menu, or drag to reorder."
       aria-haspopup="true"
       aria-expanded="false"
       data-action="
+        mousedown->sequence-editor#armDrag
+        mouseup->sequence-editor#disarmDrag
         keydown->sequence-editor#threadHandleMenuKeydown
         click->sequence-editor#toggleThreadEmbedStepHandleMenu
       "
@@ -59,18 +61,20 @@
                      editor_return_path: request.fullpath,
                      scope_params: workspace_thread_scope_params %>
         <% end %>
-        <% if @workspace_thread.attach_branch_thread_menu_candidates_any?(anchor_sequence_id: @sequence.id) %>
-          <%= render "sequences/attach_branch_thread_menu_destinations",
-                     candidates:
-                       @workspace_thread.attach_branch_thread_menu_candidates(
-                         anchor_sequence_id: @sequence.public_id
-                       ),
-                     variant: :embed,
-                     target_parent_thread: @workspace_thread,
-                     anchor_sequence_id: @sequence.public_id,
-                     editor_return_path: request.fullpath,
-                     scope_params: workspace_thread_scope_params %>
-        <% end %>
+      <% end %>
+      <% if @workspace_thread.present? %>
+        <% attach_menu_groups =
+             @workspace_thread.attach_branch_thread_menu_groups(
+               anchor_sequence_id: @sequence.public_id
+             ) %>
+        <%= render "sequences/attach_branch_thread_menu_destinations",
+                   menu_groups: attach_menu_groups,
+                   disabled: !@workspace_thread.attach_branch_thread_menu_enabled?(anchor_sequence_id: @sequence.public_id),
+                   variant: :embed,
+                   target_parent_thread: @workspace_thread,
+                   anchor_sequence_id: @sequence.public_id,
+                   editor_return_path: request.fullpath,
+                   scope_params: workspace_thread_scope_params %>
       <% end %>
       <% if @workspace_thread.present? %>
         <button

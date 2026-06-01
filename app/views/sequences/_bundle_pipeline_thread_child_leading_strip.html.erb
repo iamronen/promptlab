@@ -15,7 +15,7 @@
   <%= render "sequences/bundle_pipeline_thread_child_sequence_rail",
              strand_thread: @workspace_thread,
              anchor_sequence: indicator_sequence,
-             attach_bundle_id: @sequence.id,
+             attach_bundle_id: @sequence.public_id,
              attach_editor_return_path: params[:redirect_to].presence || request.fullpath %>
   <div class="workspace-thread-editor-step-rail bundle-pipeline-thread-child-strand-rail prompt-thread-bundle-strand-rail<%= " bundle-pipeline-thread-child-strand-rail--has-thread-branch-chip" if render_child_threads_indicator %>">
     <span class="workspace-thread-editor-step-badge bundle-pipeline-thread-child-strand-badge prompt-thread-bundle-strand-badge" aria-label="<%= "Step #{step_badge_text}" %>"><%= step_badge_text %></span>

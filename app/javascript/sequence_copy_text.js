@@ -55,10 +55,25 @@ export function buildSequenceCopyText({
     const plain = plainCopyField(content)
     if (plain) lines.push(`${i + 1}. ${plain}`)
   })
-  return `${lines.join("\n").trim()}\n`
+  const body = lines.join("\n").trim()
+  return body.length > 0 ? `${body}\n` : null
+}
+
+/** @param {string | null | undefined} text */
+export function isCopyTextBlank(text) {
+  return text == null || String(text).trim() === ""
 }
 
 const SEQUENCE_STEP_ROW_SELECTOR = '[data-editor-kind="sequence_step"]'
+
+function readStepContentFromCard(card) {
+  const contentInput = card.querySelector('[data-sequence-editor-target="contentInput"]')
+  const editor = card.querySelector('[data-sequence-editor-target="editor"]')
+  const fromInput = contentInput?.value
+  if (fromInput != null && plainCopyField(fromInput)) return fromInput
+
+  return editor?.innerHTML ?? ""
+}
 
 function readStepsFromRoot(root) {
   const steps = []
@@ -67,11 +82,26 @@ function readStepsFromRoot(root) {
       card.querySelector('[data-sequence-editor-target="destroyInput"]')?.value === "true"
     if (destroyed) return
 
-    const contentInput = card.querySelector('[data-sequence-editor-target="contentInput"]')
-    const editor = card.querySelector('[data-sequence-editor-target="editor"]')
-    steps.push(contentInput?.value ?? editor?.innerHTML ?? "")
+    steps.push(readStepContentFromCard(card))
   })
   return steps
+}
+
+/** Sync rich step editors into hidden content fields before clipboard export. */
+export function syncSequenceEditorStepInputsFromDom(root) {
+  if (!root) return
+
+  root.querySelectorAll(SEQUENCE_STEP_ROW_SELECTOR).forEach((card) => {
+    const destroyed =
+      card.querySelector('[data-sequence-editor-target="destroyInput"]')?.value === "true"
+    if (destroyed) return
+
+    const editor = card.querySelector('[data-sequence-editor-target="editor"]')
+    const contentInput = card.querySelector('[data-sequence-editor-target="contentInput"]')
+    if (!editor || !contentInput) return
+
+    contentInput.value = editor.innerHTML.trim()
+  })
 }
 
 function sequenceEditorDefaultsFromRoot(root) {
@@ -97,7 +127,62 @@ export function buildSequenceCopyTextFromEditorRoot(root) {
   const steps = readStepsFromRoot(root)
   const { defaultTitle, defaultIntent } = sequenceEditorDefaultsFromRoot(root)
 
+  if (isSequenceEmptyForCopy({ title, intent, steps, defaultTitle, defaultIntent })) return null
+
   return buildSequenceCopyText({ title, intent, steps, defaultTitle, defaultIntent })
+}
+
+/**
+ * Prefer live editor DOM; fall back to server-rendered data-copy-text when the editor is empty.
+ * @param {{ editorRoot?: Element | null, datasetRaw?: string }} opts
+ */
+export function resolveSequenceCopyText({ editorRoot = null, datasetRaw = null } = {}) {
+  if (editorRoot) syncSequenceEditorStepInputsFromDom(editorRoot)
+
+  const fromEditor = editorRoot ? buildSequenceCopyTextFromEditorRoot(editorRoot) : null
+  if (!isCopyTextBlank(fromEditor)) return fromEditor
+
+  const fromDataset = parseCopyTextDataset(datasetRaw)
+  if (!isCopyTextBlank(fromDataset)) return fromDataset
+
+  return null
+}
+
+/**
+ * Ensure a lazy turbo-frame has loaded (e.g. before reading editor state for copy).
+ * @param {HTMLElement} frame
+ * @param {{ innerId?: string, timeoutMs?: number }} [opts]
+ */
+export function waitForTurboFrameEditorInner(frame, { innerId = null, timeoutMs = 8000 } = {}) {
+  if (!frame) return Promise.resolve(false)
+
+  const hasInner = () => (innerId ? document.getElementById(innerId) : frame.querySelector("main.sequence-editor"))
+
+  return new Promise((resolve) => {
+    if (hasInner()) {
+      resolve(true)
+      return
+    }
+
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      frame.removeEventListener("turbo:frame-load", onLoad)
+      clearTimeout(timer)
+      resolve(!!hasInner())
+    }
+
+    const onLoad = () => finish()
+    const timer = setTimeout(finish, timeoutMs)
+    frame.addEventListener("turbo:frame-load", onLoad)
+    frame.loading = "eager"
+    if (typeof frame.reload === "function") frame.reload()
+    else {
+      const src = frame.getAttribute("src")
+      if (src) frame.src = src
+    }
+  })
 }
 
 /** Parse copy text from a data-copy-text attribute (JSON-encoded server string). */
@@ -145,5 +230,6 @@ export function buildBundleCopyTextFromEditorRoot(mainEl) {
     parts.push(childText.trim())
   })
 
-  return `${parts.join("\n").trim()}\n`
+  const body = parts.join("\n").trim()
+  return body.length > 0 ? `${body}\n` : null
 }

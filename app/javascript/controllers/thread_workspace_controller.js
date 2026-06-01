@@ -9,6 +9,7 @@ import {
   normalizeThreadPublicId
 } from "thread_workspace_storage"
 import { buildReconcileWantOrder } from "thread_workspace_reconcile"
+import { buildFabricWeaveThreadSyncUrl } from "thread_workspace_fabric_sync"
 
 const DEBOUNCE_MS = 400
 
@@ -427,6 +428,16 @@ export default class extends Controller {
   }
 
   syncWeaveThreadParam(threadId) {
+    if (this.fabricModeValue) {
+      const cur = `${window.location.pathname}${window.location.search}`
+      const { next, changed } = buildFabricWeaveThreadSyncUrl(cur, threadId)
+      if (!changed) return
+
+      window.history.replaceState(window.history.state, "", next)
+      this.applyClientPanelFocus(threadId)
+      return
+    }
+
     const url = new URL(window.location.href)
     const domStr = this.domPanelOrder().join(",")
 
@@ -826,6 +837,7 @@ export default class extends Controller {
 
   /** Clicking inside a thread panel column (not the close control) makes it the focused strip. */
   focusPanelColumn(event) {
+    if (this.fabricModeValue) return
     if (!this.hasStripTarget) return
     const t = event.target
     if (!(t instanceof Element)) return

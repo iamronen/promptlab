@@ -38,7 +38,7 @@
                 fabric_thread_path(thread),
                 role: "menuitem",
                 class: "fabric-thread-menu-item fabric-thread-menu-open prompt-fabric-menu-item",
-                data: fabric_thread_panel_turbo_frame_data %>
+                data: fabric_thread_panel_link_data(thread) %>
     <% if project&.sharing_allowed? || thread.share_defined? %>
       <button
         type="button"

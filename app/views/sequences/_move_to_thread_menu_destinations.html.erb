@@ -63,7 +63,7 @@
                         move_path,
                         method: :post,
                         params: mp,
-                        form: { class: "workspace-thread-tf-order-menu-form", data: { turbo_submits_with: "…" } },
+                        form: { class: "workspace-thread-tf-order-menu-form", data: { turbo_submits_with: "…", turbo_frame: "_top" } },
                         role: "menuitem",
                         class: "workspace-thread-tf-order-menu-item",
                         title: h(th.title.to_s) %>
@@ -88,7 +88,7 @@
                         move_path,
                         method: :post,
                         params: mp,
-                        form: { class: "step-menu--thread-handle-form", data: { turbo_submits_with: "…" } },
+                        form: { class: "step-menu--thread-handle-form", data: { turbo_submits_with: "…", turbo_frame: "_top" } },
                         role: "menuitem",
                         class: "step-menu--thread-handle-submit",
                         title: h(th.title.to_s) %>

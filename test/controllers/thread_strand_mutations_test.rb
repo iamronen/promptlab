@@ -93,6 +93,78 @@ class ThreadStrandMutationsTest < ActionDispatch::IntegrationTest
     assert_equal @t1.id, pairs[1][1]
   end
 
+  test "thread_insert_sequence autosave appends JSON with HTML fragments" do
+    dest = open_project_path(@project)
+    assert_difference -> { @project.sequences.generative_sequences.count }, +1 do
+      post thread_insert_sequence_project_sequence_path(@project, @genesis),
+           params: {
+             autosave: "1",
+             insert: "end",
+             redirect_to: dest,
+             weave_thread: @genesis.public_id
+           },
+           headers: { "Accept" => "application/json" }
+    end
+    assert_response :created
+    body = response.parsed_body
+    new_seq = @project.sequences.generative_sequences.order(:id).last
+    assert_equal new_seq.public_id, body["sequence_public_id"]
+    assert_equal "s:#{new_seq.public_id}", body["step_key"]
+    assert_equal "end", body["insert_position"]
+    assert body["index_row_html"].include?("data-strand-step=\"s:#{new_seq.public_id}\"")
+    assert body["editor_child_html"].include?("thread_editor_sequence_#{new_seq.id}")
+    assert_nil body["strand_shell_html"]
+    assert_equal :sequence, @genesis.reload.strand_step_pairs.last[0]
+  end
+
+  test "thread_insert_sequence autosave before returns anchor and row index" do
+    dest = open_project_path(@project)
+    assert_difference -> { @project.sequences.generative_sequences.count }, +1 do
+      post thread_insert_sequence_project_sequence_path(@project, @genesis),
+           params: {
+             autosave: "1",
+             insert: "before",
+             relative_kind: "bundle",
+             relative_to_id: @t1.public_id,
+             redirect_to: dest,
+             weave_thread: @genesis.public_id
+           },
+           headers: { "Accept" => "application/json" }
+    end
+    assert_response :created
+    body = response.parsed_body
+    new_seq = @project.sequences.generative_sequences.order(:id).last
+    assert_equal 0, body["row_index"]
+    assert_equal "before", body["insert_position"]
+    assert_equal "b:#{@t1.public_id}", body["anchor_step_key"]
+    assert body["index_row_html"].include?("data-strand-step=\"s:#{new_seq.public_id}\"")
+  end
+
+  test "thread_insert_sequence autosave on empty strand returns strand shell html" do
+    @genesis.update!(steps_data: [])
+    dest = open_project_path(@project)
+    assert_difference -> { @project.sequences.generative_sequences.count }, +1 do
+      post thread_insert_sequence_project_sequence_path(@project, @genesis),
+           params: {
+             autosave: "1",
+             insert: "end",
+             redirect_to: dest,
+             weave_thread: @genesis.public_id
+           },
+           headers: { "Accept" => "application/json" }
+    end
+    assert_response :created
+    body = response.parsed_body
+    new_seq = @project.sequences.generative_sequences.order(:id).last
+    assert body["strand_shell_html"].present?
+    assert body["strand_shell_html"].include?("data-thread-strand-panel-target=\"indexList\"")
+    assert body["strand_shell_html"].include?("data-strand-step=\"s:#{new_seq.public_id}\"")
+    assert_nil body["index_row_html"]
+    assert_nil body["editor_child_html"]
+  ensure
+    @genesis.update!(steps_data: [{ "bundle_id" => @t1.id }, { "bundle_id" => @t2.id }])
+  end
+
   test "thread_duplicate_strand_child_sequence duplicates sequence step and inserts after source on strand" do
     dest = open_project_path(@project)
     solo = @project.sequences.create!(
@@ -1319,6 +1391,132 @@ class ThreadStrandMutationsTest < ActionDispatch::IntegrationTest
     assert_response :redirect
     assert_equal "Thread branch attached.", flash[:notice]
     node = ThreadNode.find_by(child_thread_id: branch.id)
+    assert_equal @genesis.id, node.parent_thread_id
+    assert_equal g2.id, node.parent_generative_sequence_id
+    assert_nil node.parent_bundle_id
+  end
+
+  test "thread_attach_branch_thread reanchors grandchild onto genesis strand" do
+    dest = open_project_path(@project)
+    g2 = @project.sequences.create!(
+      kind: :sequence,
+      title: "G2",
+      intent: "x",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "y" }],
+      is_term: false
+    )
+    g_child = @project.sequences.create!(
+      kind: :sequence,
+      title: "Child anchor",
+      intent: "c",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "z" }],
+      is_term: false
+    )
+    @genesis.update!(
+      steps_data: [{ "sequence_id" => @g.id }, { "sequence_id" => g2.id }]
+    )
+    child = @project.sequences.create!(
+      kind: :thread,
+      title: "Child",
+      intent: "c",
+      position: @project.sequences.threads.maximum(:position).to_i + 1,
+      steps_data: [{ "sequence_id" => g_child.id }],
+      is_term: false,
+      is_genesis: false,
+      is_orphans: false
+    )
+    ThreadNode.create!(
+      parent_thread: @genesis,
+      parent_generative_sequence: @g,
+      child_thread: child,
+      child_order: 1
+    )
+    grandchild = @project.sequences.create!(
+      kind: :thread,
+      title: "Grandchild",
+      intent: "gc",
+      position: @project.sequences.threads.maximum(:position).to_i + 1,
+      steps_data: [],
+      is_term: false,
+      is_genesis: false,
+      is_orphans: false
+    )
+    ThreadNode.create!(
+      parent_thread: child,
+      parent_generative_sequence: g_child,
+      child_thread: grandchild,
+      child_order: 1
+    )
+
+    post thread_attach_branch_thread_project_sequence_path(@project, @genesis),
+         params: {
+           child_thread_id: grandchild.public_id,
+           anchor_sequence_id: g2.public_id,
+           redirect_to: dest
+         }
+
+    assert_response :redirect
+    assert_equal "Thread branch attached.", flash[:notice]
+    node = ThreadNode.find_by(child_thread_id: grandchild.id)
+    assert_equal @genesis.id, node.parent_thread_id
+    assert_equal g2.id, node.parent_generative_sequence_id
+    assert_nil node.parent_bundle_id
+  end
+
+  test "thread_attach_branch_thread reanchors thread from orphans strand onto genesis" do
+    dest = open_project_path(@project)
+    orphans = @project.ensure_orphans_thread
+    o_anchor = @project.sequences.create!(
+      kind: :sequence,
+      title: "Orphans anchor",
+      intent: "o",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "x" }],
+      is_term: false
+    )
+    orphans.update!(steps_data: [{ "sequence_id" => o_anchor.id }])
+
+    g2 = @project.sequences.create!(
+      kind: :sequence,
+      title: "G2",
+      intent: "x",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "y" }],
+      is_term: false
+    )
+    @genesis.update!(
+      steps_data: [{ "sequence_id" => @g.id }, { "sequence_id" => g2.id }]
+    )
+
+    orphan_branch = @project.sequences.create!(
+      kind: :thread,
+      title: "Orphan branch",
+      intent: "ob",
+      position: @project.sequences.threads.maximum(:position).to_i + 1,
+      steps_data: [],
+      is_term: false,
+      is_genesis: false,
+      is_orphans: false
+    )
+    ThreadNode.create!(
+      parent_thread: orphans,
+      parent_generative_sequence: o_anchor,
+      child_thread: orphan_branch,
+      child_order: 1
+    )
+
+    post thread_attach_branch_thread_project_sequence_path(@project, @genesis),
+         params: {
+           child_thread_id: orphan_branch.public_id,
+           anchor_sequence_id: g2.public_id,
+           redirect_to: dest
+         }
+
+    assert_response :redirect
+    assert_equal "Thread branch attached.", flash[:notice]
+    node = ThreadNode.find_by(child_thread_id: orphan_branch.id)
     assert_equal @genesis.id, node.parent_thread_id
     assert_equal g2.id, node.parent_generative_sequence_id
     assert_nil node.parent_bundle_id

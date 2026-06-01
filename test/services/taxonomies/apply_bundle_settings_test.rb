@@ -99,8 +99,9 @@ class Taxonomies::ApplyBundleSettingsTest < ActiveSupport::TestCase
     assert TaxonomyAssignment.exists?(sequence_id: @bundle.id, taxonomy_id: @taxonomy.id)
   end
 
-  test "disabling bundles deletes bundle assignments for process tracking taxonomy without archiving" do
+  test "disabling bundles archives and deletes bundle assignments for process tracking taxonomy" do
     @taxonomy.update!(process_tracking: true)
+    TaxonomyAssignment.where(sequence_id: @bundle.id, taxonomy_id: @taxonomy.id).update_all(assigned_at: 1.day.ago)
 
     result = Taxonomies::ApplyBundleSettings.call(
       taxonomy: @taxonomy,
@@ -111,7 +112,7 @@ class Taxonomies::ApplyBundleSettingsTest < ActiveSupport::TestCase
     assert_equal :ok, result.status
     assert_not @taxonomy.reload.applies_to_bundles?
     assert_not TaxonomyAssignment.exists?(sequence_id: @bundle.id, taxonomy_id: @taxonomy.id)
-    assert_equal 0, TaxonomyAssignmentHistory.where(taxonomy_id: @taxonomy.id, sequence_id: @bundle.id).count
+    assert_equal 1, TaxonomyAssignmentHistory.where(taxonomy_id: @taxonomy.id, sequence_id: @bundle.id).count
   end
 
   test "enabling bundles backfills from first pipeline sequence" do

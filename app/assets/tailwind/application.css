@@ -386,6 +386,15 @@
     .workspace-thread-panel-shell,
   turbo-frame#fabric_thread_panel.workspace-fabric-thread-strip
     .workspace-thread-panel-root--maximized
+    .workspace-thread-panel-strand-host,
+  turbo-frame#fabric_thread_panel.workspace-fabric-thread-strip
+    .workspace-thread-panel-root--maximized
+    .workspace-thread-panel-strand-workspace {
+    @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
+  }
+
+  turbo-frame#fabric_thread_panel.workspace-fabric-thread-strip
+    .workspace-thread-panel-root--maximized
     .workspace-thread-panel-split {
     @apply min-h-0 flex-1;
   }
@@ -1415,6 +1424,22 @@
 
   .step-menu-submenu-title {
     @apply m-0 flex cursor-default select-none items-center justify-between gap-2 whitespace-nowrap rounded-md px-4 py-2 text-left text-sm font-normal normal-case text-gray-700 dark:text-gray-200;
+  }
+
+  .step-menu-submenu-host--disabled .step-menu-submenu-title--disabled {
+    @apply cursor-not-allowed opacity-35;
+  }
+
+  .step-menu-submenu-host--disabled:hover .step-submenu {
+    @apply hidden;
+  }
+
+  .workspace-thread-tf-order-submenu--scrollable > .workspace-thread-tf-order-menu-group--nested {
+    @apply relative;
+  }
+
+  .step-submenu.step-submenu--scrollable > .step-menu-submenu-host--nested {
+    @apply relative;
   }
 
   .step-menu-flyout-chevron {
@@ -2826,12 +2851,33 @@
    * Thread editor column — scroll contract (do not regress):
    * Outer .workspace rows use overflow-y: hidden; vertical scrolling must happen on
    * .workspace-thread-panel-editor-stack (overflow-y: auto), not on the pane body.
-   * That only works if this pane participates in the flex height chain: flex-grow > 0
-   * and min-height: 0. Using flex: 0 1 auto here made the pane content-height only,
-   * so the stack grew with content and never showed a scrollbar (v1 has no Tailwind
+   * Full maximized ancestor chain (each link needs flex-grow > 0, min-height: 0,
+   * overflow: hidden except the stack which uses overflow-y: auto):
+   *   shell → strand-host → strand-workspace → split → editor-pane → editor-stack
+   * Any new wrapper between shell and stack must join this chain or scroll breaks.
+   * Using flex: 0 1 auto on editor-pane made the pane content-height only, so the
+   * stack grew with content and never showed a scrollbar (v1 has no Tailwind
    * .prompt-thread-editor-pane override). Split and non-split maximized layouts need
    * the same rule.
    */
+  .workspace-thread-panel-root--maximized .workspace-thread-panel-strand-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .workspace-thread-panel-root--maximized .workspace-thread-panel-strand-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .workspace-thread-panel-root--maximized .workspace-thread-panel-editor-pane {
     flex: 1 1 auto;
     min-width: 0;
@@ -3556,6 +3602,16 @@
   .workspace-thread-tf-order-submenu--scrollable {
     max-height: min(50vh, 18rem);
     overflow-y: auto;
+  }
+
+  .workspace-thread-tf-order-submenu--nested-flyout-host {
+    overflow: visible;
+  }
+
+  .workspace-thread-tf-order-submenu__scroll-body.workspace-thread-tf-order-submenu--scrollable {
+    max-height: min(50vh, 16rem);
+    overflow-y: auto;
+    overflow-x: visible;
   }
 
   .workspace-thread-tf-order-menu-item {
@@ -4873,15 +4929,39 @@
 
   /* Public share reader (/s/:id) */
   .public-share-reader {
-    @apply relative mx-auto box-border min-h-screen max-w-[960px] px-5 pb-16 pt-10;
+    @apply relative box-border flex h-dvh w-full flex-col overflow-hidden;
     font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
     --public-share-reader-badge-min-width: 1.75rem;
     --public-share-reader-title-gap: 0.5rem;
     --public-share-reader-content-indent: calc(var(--public-share-reader-badge-min-width) + var(--public-share-reader-title-gap));
   }
 
+  .public-share-reader-column {
+    @apply mx-auto box-border w-full max-w-[960px] px-5;
+  }
+
   .public-share-reader-inner {
-    @apply flex min-h-[calc(100vh-6rem)] flex-col gap-4;
+    @apply flex min-h-0 flex-1 flex-col;
+  }
+
+  .public-share-reader-inner > .public-share-reader-column {
+    @apply flex min-h-0 flex-1 flex-col;
+  }
+
+  .public-share-reader-header-band {
+    @apply sticky top-0 z-10 shrink-0 bg-prompt-canvas;
+  }
+
+  .public-share-reader-footer-band {
+    @apply sticky bottom-0 z-10 mt-6 shrink-0 bg-prompt-canvas;
+  }
+
+  .public-share-reader-footer-band > .public-share-reader-column {
+    @apply flex flex-col gap-4 pb-4;
+  }
+
+  .public-share-reader-header {
+    @apply flex flex-col gap-2 pb-3 pt-6;
   }
 
   .public-share-reader-title {
@@ -4889,7 +4969,7 @@
   }
 
   .public-share-reader-top-nav {
-    @apply flex flex-wrap items-center gap-x-1 gap-y-1 text-lg;
+    @apply mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-lg;
   }
 
   .public-share-reader-top-nav[hidden] {
@@ -4905,11 +4985,11 @@
   }
 
   .public-share-reader-content {
-    @apply flex max-h-[60vh] min-h-[12rem] flex-1 flex-col overflow-hidden rounded-lg border border-solid border-prompt-chrome-border bg-white;
+    @apply flex min-h-0 flex-1 flex-col overflow-hidden bg-white;
   }
 
   .public-share-reader-toolbar {
-    @apply flex shrink-0 items-center justify-between gap-3 border-b border-solid border-prompt-chrome-border px-4 pb-2 pt-3;
+    @apply flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3;
   }
 
   .public-share-reader-toolbar-index[hidden] {
@@ -5125,7 +5205,7 @@
   }
 
   .public-share-reader-bottom-nav {
-    margin-top: 2em;
+    @apply shrink-0 px-0 py-8;
   }
 
   .public-share-reader-bottom-nav[hidden] {
@@ -5149,7 +5229,7 @@
   }
 
   .public-share-reader-footer {
-    @apply pointer-events-none fixed bottom-4 left-5;
+    @apply pointer-events-none shrink-0;
   }
 
   .public-share-reader-attribution {

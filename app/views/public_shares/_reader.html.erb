@@ -4,19 +4,22 @@
   data-controller="public-share-reader"
 >
   <script type="application/json" data-public-share-reader-target="payloadSource"><%= raw json_escape(payload.to_json) %></script>
-  <div class="public-share-reader-inner">
+  <div class="public-share-reader-header-band">
     <header class="public-share-reader-header">
-      <h1 class="public-share-reader-title"><%= h(payload[:share_title]) %></h1>
+      <div class="public-share-reader-column">
+        <h1 class="public-share-reader-title"><%= h(payload[:share_title]) %></h1>
+        <nav
+          class="public-share-reader-top-nav workspace-thread-panel-title-breadcrumb"
+          data-public-share-reader-target="topNav"
+          aria-label="Thread navigation"
+          hidden
+        ></nav>
+      </div>
     </header>
-
-    <nav
-      class="public-share-reader-top-nav workspace-thread-panel-title-breadcrumb"
-      data-public-share-reader-target="topNav"
-      aria-label="Thread navigation"
-      hidden
-    ></nav>
-
-    <div class="public-share-reader-content">
+  </div>
+  <div class="public-share-reader-inner">
+    <div class="public-share-reader-column">
+      <div class="public-share-reader-content">
       <div class="public-share-reader-toolbar">
         <div
           class="public-share-reader-toolbar-index"
@@ -128,16 +131,20 @@
           ></div>
         </div>
       </div>
+      </div>
     </div>
-
-    <nav
-      class="public-share-reader-bottom-nav"
-      data-public-share-reader-target="bottomNav"
-      aria-label="Continue reading"
-    ></nav>
   </div>
 
-  <footer class="public-share-reader-footer">
-    <span class="public-share-reader-attribution">Powered by Sequential</span>
-  </footer>
+  <div class="public-share-reader-footer-band">
+    <div class="public-share-reader-column">
+      <nav
+        class="public-share-reader-bottom-nav"
+        data-public-share-reader-target="bottomNav"
+        aria-label="Continue reading"
+      ></nav>
+      <footer class="public-share-reader-footer">
+        <span class="public-share-reader-attribution">Powered by Sequential</span>
+      </footer>
+    </div>
+  </div>
 </main>

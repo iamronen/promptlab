@@ -1,0 +1,79 @@
+<%# locals: variant:, menu_groups:, attach_base:, scope_h:, target_parent_thread: %>
+<% variant = local_assigns.fetch(:variant).to_sym %>
+<% menu_groups = local_assigns.fetch(:menu_groups) %>
+<% attach_base = local_assigns.fetch(:attach_base) %>
+<% scope_h = local_assigns.fetch(:scope_h) %>
+<% target_parent_thread = local_assigns.fetch(:target_parent_thread) %>
+<% orphans_empty = menu_groups.orphans_children.empty? %>
+<% if variant == :workspace %>
+  <hr class="workspace-thread-tf-order-menu-sep" role="separator" aria-hidden="true" />
+  <div class="workspace-thread-tf-order-menu-group workspace-thread-tf-order-menu-group--nested">
+    <% if orphans_empty %>
+      <button
+        type="button"
+        role="menuitem"
+        class="workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--parent workspace-thread-tf-order-menu-item--disabled"
+        disabled
+        aria-disabled="true"
+      >
+        Orphans
+      </button>
+    <% else %>
+      <button
+        type="button"
+        role="menuitem"
+        class="workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--parent"
+        aria-haspopup="true"
+        aria-expanded="false"
+        data-action="thread-strand-panel#toggleOrderSubmenu"
+        data-submenu-id="attach-orphans"
+      >
+        Orphans
+        <span class="workspace-thread-tf-order-chevron" aria-hidden="true">›</span>
+      </button>
+      <div
+        class="workspace-thread-tf-order-submenu prompt-thread-index-order-submenu workspace-thread-tf-order-submenu--scrollable"
+        role="menu"
+        hidden
+        data-submenu-id="attach-orphans"
+      >
+        <% menu_groups.orphans_children.each do |th| %>
+          <% mp = attach_base.merge(scope_h).merge(child_thread_id: th.public_id).compact %>
+          <%= button_to th.title.to_s.truncate(80),
+                        thread_attach_branch_thread_project_sequence_path(@project, target_parent_thread),
+                        method: :post,
+                        params: mp,
+                        form: { class: "workspace-thread-tf-order-menu-form", data: { turbo_submits_with: "…", turbo_frame: "_top" } },
+                        role: "menuitem",
+                        class: "workspace-thread-tf-order-menu-item",
+                        title: h(th.title.to_s) %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% else %>
+  <hr class="step-menu-sep step-menu-sep--thread-handle" role="separator" aria-hidden="true" />
+  <div class="step-menu-submenu-host step-menu-submenu-host--nested<%= " step-menu-submenu-host--disabled" if orphans_empty %>" role="none"<%= " aria-disabled=\"true\"".html_safe if orphans_empty %>>
+    <div class="step-menu-submenu-title<%= " step-menu-submenu-title--disabled" if orphans_empty %>" aria-hidden="true">
+      Orphans
+      <% unless orphans_empty %>
+        <span class="step-menu-flyout-chevron">▸</span>
+      <% end %>
+    </div>
+    <% unless orphans_empty %>
+      <div class="step-submenu step-submenu--scrollable" role="presentation">
+        <% menu_groups.orphans_children.each do |th| %>
+          <% mp = attach_base.merge(scope_h).merge(child_thread_id: th.public_id).compact %>
+          <%= button_to th.title.to_s.truncate(80),
+                        thread_attach_branch_thread_project_sequence_path(@project, target_parent_thread),
+                        method: :post,
+                        params: mp,
+                        form: { class: "step-menu--thread-handle-form", data: { turbo_submits_with: "…", turbo_frame: "_top" } },
+                        role: "menuitem",
+                        class: "step-menu--thread-handle-submit",
+                        title: h(th.title.to_s) %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

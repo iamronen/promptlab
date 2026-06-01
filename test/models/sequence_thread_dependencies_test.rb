@@ -271,11 +271,14 @@ class SequenceThreadDependenciesTest < ActiveSupport::TestCase
     assert_equal [other.id], @genesis.reload.move_to_thread_menu_destinations(open_threads: [other]).map(&:id)
   end
 
-  test "attach_branch_thread_menu_candidates is empty for non-thread" do
-    assert_empty @t1.attach_branch_thread_menu_candidates(anchor_sequence_id: 1)
+  test "attach_branch_thread_menu_groups is empty for non-thread" do
+    g = @t1.attach_branch_thread_menu_groups(anchor_sequence_id: 1)
+    assert_empty g.direct_children
+    assert_empty g.grandchildren
+    assert_not @t1.attach_branch_thread_menu_relevant?
   end
 
-  test "attach_branch_thread_menu_candidates lists direct child threads and respects anchor no-op" do
+  test "attach_branch_thread_menu_groups lists direct child threads and respects anchor no-op" do
     g1 = @project.sequences.create!(
       kind: :sequence,
       title: "G1",
@@ -329,14 +332,16 @@ class SequenceThreadDependenciesTest < ActiveSupport::TestCase
     )
 
     genesis = @genesis.reload
-    cand_g1 = genesis.attach_branch_thread_menu_candidates(anchor_sequence_id: g1.id)
-    assert_equal [branch_b.id], cand_g1.map(&:id), "branch_a already on g1"
+    g1_groups = genesis.attach_branch_thread_menu_groups(anchor_sequence_id: g1.id)
+    assert_equal [branch_b.id], g1_groups.direct_children.map(&:id), "branch_a already on g1"
+    assert_empty g1_groups.grandchildren
 
-    cand_g2 = genesis.attach_branch_thread_menu_candidates(anchor_sequence_id: g2.id)
-    assert_equal [branch_a.id], cand_g2.map(&:id)
+    g2_groups = genesis.attach_branch_thread_menu_groups(anchor_sequence_id: g2.id)
+    assert_equal [branch_a.id], g2_groups.direct_children.map(&:id)
+    assert_empty g2_groups.grandchildren
   end
 
-  test "attach_branch_thread_menu_candidates on genesis lists forked child threads" do
+  test "attach_branch_thread_menu_groups on genesis lists forked child threads" do
     g = @project.sequences.create!(
       kind: :sequence,
       title: "Anchor",
@@ -348,8 +353,11 @@ class SequenceThreadDependenciesTest < ActiveSupport::TestCase
     @genesis.update!(steps_data: [{ "sequence_id" => g.id }])
     child = thread_branch!("Fork", parent: @genesis, anchor: g)
 
-    cand = @genesis.reload.attach_branch_thread_menu_candidates(anchor_sequence_id: g.id)
-    assert_empty cand, "already anchored at g"
+    groups = @genesis.reload.attach_branch_thread_menu_groups(anchor_sequence_id: g.id)
+    assert_empty groups.direct_children
+    assert_empty groups.grandchildren
+    assert @genesis.attach_branch_thread_menu_relevant?
+    assert_not @genesis.attach_branch_thread_menu_enabled?(anchor_sequence_id: g.id), "already anchored at g"
 
     g2 = @project.sequences.create!(
       kind: :sequence,
@@ -362,11 +370,12 @@ class SequenceThreadDependenciesTest < ActiveSupport::TestCase
     @genesis.update!(steps_data: [{ "sequence_id" => g.id }, { "sequence_id" => g2.id }])
     other = thread_branch!("Other", parent: @genesis, anchor: g2)
 
-    cand = @genesis.reload.attach_branch_thread_menu_candidates(anchor_sequence_id: g.id)
-    assert_equal [other.id], cand.map(&:id)
+    groups = @genesis.reload.attach_branch_thread_menu_groups(anchor_sequence_id: g.id)
+    assert_equal [other.id], groups.direct_children.map(&:id)
+    assert_empty groups.grandchildren
   end
 
-  test "attach_branch_thread_menu_candidates dedupes and matches bundle anchor no-op" do
+  test "attach_branch_thread_menu_groups dedupes and matches bundle anchor no-op" do
     g = @project.sequences.create!(
       kind: :sequence,
       title: "Anchor",
@@ -398,10 +407,12 @@ class SequenceThreadDependenciesTest < ActiveSupport::TestCase
     )
 
     genesis = @genesis.reload
-    assert_empty genesis.attach_branch_thread_menu_candidates(
+    empty_groups = genesis.attach_branch_thread_menu_groups(
       anchor_sequence_id: g.id,
       anchor_bundle_id: @t1.id
     )
+    assert_empty empty_groups.direct_children
+    assert_empty empty_groups.grandchildren
 
     other = @project.sequences.create!(
       kind: :thread,
@@ -420,11 +431,163 @@ class SequenceThreadDependenciesTest < ActiveSupport::TestCase
       child_order: 2
     )
     # other is a direct strand anchor on genesis — not in bundle context; child is bundle-anchored.
-    cand = genesis.attach_branch_thread_menu_candidates(
+    groups = genesis.attach_branch_thread_menu_groups(
       anchor_sequence_id: g.id,
       anchor_bundle_id: @t1.id
     )
-    assert_equal [other.id], cand.map(&:id)
+    assert_equal [other.id], groups.direct_children.map(&:id)
+    assert_empty groups.grandchildren
+  end
+
+  test "attach_branch_thread_menu_groups resolves public_id anchor" do
+    g = @project.sequences.create!(
+      kind: :sequence,
+      title: "Anchor",
+      intent: "g",
+      position: 10,
+      steps_data: [{ "content" => "x" }],
+      is_term: false
+    )
+    g2 = @project.sequences.create!(
+      kind: :sequence,
+      title: "G2",
+      intent: "b",
+      position: 11,
+      steps_data: [{ "content" => "y" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => g.id }, { "sequence_id" => g2.id }])
+    other = thread_branch!("Other", parent: @genesis, anchor: g2)
+
+    by_id = @genesis.reload.attach_branch_thread_menu_groups(anchor_sequence_id: g.id)
+    by_public_id = @genesis.attach_branch_thread_menu_groups(anchor_sequence_id: g.public_id)
+    assert_equal by_id.direct_children.map(&:id), by_public_id.direct_children.map(&:id)
+    assert_equal [other.id], by_public_id.direct_children.map(&:id)
+  end
+
+  test "attach_branch_thread_menu_groups lists grandchild in grandchildren tier" do
+    g = @project.sequences.create!(
+      kind: :sequence,
+      title: "Anchor",
+      intent: "g",
+      position: 12,
+      steps_data: [{ "content" => "x" }],
+      is_term: false
+    )
+    g_child = @project.sequences.create!(
+      kind: :sequence,
+      title: "Child anchor",
+      intent: "b",
+      position: 13,
+      steps_data: [{ "content" => "y" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => g.id }])
+
+    child = @project.sequences.create!(
+      kind: :thread,
+      title: "Child",
+      intent: "c",
+      position: @project.sequences.threads.maximum(:position).to_i + 1,
+      steps_data: [{ "sequence_id" => g_child.id }],
+      is_term: false,
+      is_genesis: false,
+      is_orphans: false
+    )
+    ThreadNode.create!(
+      parent_thread: @genesis,
+      parent_generative_sequence: g,
+      child_thread: child,
+      child_order: 1
+    )
+    grandchild = thread_branch!("Grandchild", parent: child, anchor: g_child)
+
+    groups = @genesis.reload.attach_branch_thread_menu_groups(anchor_sequence_id: g.id)
+    assert_empty groups.direct_children, "child already on g"
+    assert_equal [grandchild.id], groups.grandchildren.map(&:id)
+    assert @genesis.attach_branch_thread_menu_enabled?(anchor_sequence_id: g.public_id)
+  end
+
+  test "attach_branch_thread_menu_groups lists orphans thread children in orphans_children tier" do
+    orphans = @project.ensure_orphans_thread
+    o_anchor = @project.sequences.create!(
+      kind: :sequence,
+      title: "Orphans anchor",
+      intent: "o",
+      position: 20,
+      steps_data: [{ "content" => "x" }],
+      is_term: false
+    )
+    orphans.update!(steps_data: [{ "sequence_id" => o_anchor.id }])
+
+    g = @project.sequences.create!(
+      kind: :sequence,
+      title: "Genesis anchor",
+      intent: "g",
+      position: 21,
+      steps_data: [{ "content" => "y" }],
+      is_term: false
+    )
+    g2 = @project.sequences.create!(
+      kind: :sequence,
+      title: "G2",
+      intent: "b",
+      position: 22,
+      steps_data: [{ "content" => "z" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => g.id }, { "sequence_id" => g2.id }])
+
+    orphan_branch = @project.sequences.create!(
+      kind: :thread,
+      title: "Orphan branch",
+      intent: "ob",
+      position: @project.sequences.threads.maximum(:position).to_i + 1,
+      steps_data: [],
+      is_term: false,
+      is_genesis: false,
+      is_orphans: false
+    )
+    ThreadNode.create!(
+      parent_thread: orphans,
+      parent_generative_sequence: o_anchor,
+      child_thread: orphan_branch,
+      child_order: 1
+    )
+
+    groups = @genesis.reload.attach_branch_thread_menu_groups(anchor_sequence_id: g2.id)
+    assert_empty groups.direct_children
+    assert_empty groups.grandchildren
+    assert_equal [orphan_branch.id], groups.orphans_children.map(&:id)
+    assert @genesis.attach_branch_thread_menu_enabled?(anchor_sequence_id: g2.id)
+    assert @genesis.attach_branch_thread_menu_relevant?
+  end
+
+  test "attach_branch_thread_menu orphans_children empty when orphans thread has no branched children" do
+    orphans = @project.ensure_orphans_thread
+    o_anchor = @project.sequences.create!(
+      kind: :sequence,
+      title: "Orphans anchor",
+      intent: "o",
+      position: 23,
+      steps_data: [{ "content" => "x" }],
+      is_term: false
+    )
+    orphans.update!(steps_data: [{ "sequence_id" => o_anchor.id }])
+
+    g = @project.sequences.create!(
+      kind: :sequence,
+      title: "Genesis anchor",
+      intent: "g",
+      position: 24,
+      steps_data: [{ "content" => "y" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => g.id }])
+
+    groups = @genesis.reload.attach_branch_thread_menu_groups(anchor_sequence_id: g.id)
+    assert_empty groups.orphans_children
+    assert_not @genesis.attach_branch_thread_menu_enabled?(anchor_sequence_id: g.id)
   end
 
   private

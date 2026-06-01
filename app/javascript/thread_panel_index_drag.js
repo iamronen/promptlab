@@ -194,6 +194,48 @@ export function clearThreadPanelIndexDrag(root) {
 /** Delay before submitting reorder forms so stray activations are suppressed first. */
 export const THREAD_INDEX_REORDER_SUBMIT_DELAY_MS = 160
 
+/** @param {HTMLElement | null} stack */
+export function renumberEditorStepBadges(stack) {
+  if (!stack) return
+  stack.querySelectorAll(".workspace-thread-editor-child").forEach((wrapper, idx) => {
+    const badge = wrapper.querySelector(".workspace-thread-editor-step-badge")
+    if (badge) badge.textContent = String(idx + 1)
+  })
+}
+
+/**
+ * @param {HTMLElement} listEl
+ * @param {HTMLElement} idxRow
+ * @param {HTMLElement} edChild
+ * @param {{ insertPosition?: string, anchorStepKey?: string | null }} placement
+ */
+export function insertStrandStepDom(listEl, idxRow, edChild, { insertPosition = "end", anchorStepKey = null } = {}) {
+  const stack = editorStackFromStrandList(listEl)
+  const anchorIdx =
+    anchorStepKey &&
+    listEl.querySelector(`.workspace-thread-strand-row[data-strand-step="${CSS.escape(anchorStepKey)}"]`)
+  const anchorEd =
+    anchorStepKey &&
+    stack?.querySelector(`.workspace-thread-editor-child[data-strand-step="${CSS.escape(anchorStepKey)}"]`)
+
+  if (insertPosition === "before" && anchorIdx && anchorEd && stack) {
+    listEl.insertBefore(idxRow, anchorIdx)
+    stack.insertBefore(edChild, anchorEd)
+  } else if (insertPosition === "after" && anchorIdx && anchorEd && stack) {
+    const idxNext = anchorIdx.nextElementSibling
+    const edNext = anchorEd.nextElementSibling
+    if (idxNext) listEl.insertBefore(idxRow, idxNext)
+    else listEl.appendChild(idxRow)
+    if (edNext) stack.insertBefore(edChild, edNext)
+    else stack.appendChild(edChild)
+  } else {
+    listEl.appendChild(idxRow)
+    stack?.appendChild(edChild)
+  }
+
+  syncEditorStackOrderFromStrandList(listEl)
+}
+
 /** @param {HTMLElement | null} listEl strand ol */
 export function editorStackFromStrandList(listEl) {
   const split = listEl?.closest?.(".workspace-thread-panel-split")

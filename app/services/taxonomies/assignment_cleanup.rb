@@ -9,12 +9,7 @@ module Taxonomies
       return if rows.empty?
 
       if taxonomy.process_tracking?
-        rows.each do |assignment|
-          # History records only accept generative sequences; bundle rows are deleted without archiving.
-          next if assignment.sequence&.bundle?
-
-          archive_assignment!(assignment)
-        end
+        rows.each { |assignment| archive_assignment!(assignment) }
       end
 
       TaxonomyAssignment.where(id: rows.map(&:id)).delete_all

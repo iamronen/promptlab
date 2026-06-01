@@ -7,6 +7,7 @@ import {
 } from "workspace_autosave"
 import {
   buildBundlePipelineChildCopyTextFromPipelineRow,
+  isCopyTextBlank,
   parseCopyTextDataset
 } from "sequence_copy_text"
 import { trimStepEditorHtml } from "sequence_step_content"
@@ -476,11 +477,11 @@ export default class extends Controller {
     const pipelineRow = event.currentTarget.closest('[data-editor-kind="bundle_pipeline_slot"]')
     let text = buildBundlePipelineChildCopyTextFromPipelineRow(pipelineRow)
 
-    if (!text) {
+    if (isCopyTextBlank(text)) {
       text = parseCopyTextDataset(event.currentTarget.dataset.copyText)
     }
 
-    if (!text) return
+    if (isCopyTextBlank(text)) return
     void navigator.clipboard.writeText(text)
   }
 

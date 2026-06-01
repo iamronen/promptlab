@@ -1,8 +1,10 @@
 import { Controller } from "@hotwired/stimulus"
 import {
   buildBundleCopyTextFromEditorRoot,
-  buildSequenceCopyTextFromEditorRoot,
-  parseCopyTextDataset
+  isCopyTextBlank,
+  parseCopyTextDataset,
+  resolveSequenceCopyText,
+  waitForTurboFrameEditorInner
 } from "sequence_copy_text"
 import {
   threadPanelRootFrom,
@@ -14,7 +16,8 @@ import {
   scrollThreadEditorFrameIntoStack,
   THREAD_INDEX_REORDER_SUBMIT_DELAY_MS,
   editorFrameForStrandStep,
-  sequenceInnerIdForEditorFrame
+  sequenceInnerIdForEditorFrame,
+  insertStrandStepDom
 } from "thread_panel_index_drag"
 import { fetchAutosavePost } from "workspace_autosave"
 import {
@@ -23,7 +26,7 @@ import {
 } from "thread_branch_indicator_alignment"
 
 export default class extends Controller {
-  static targets = ["indexList", "editorStack"]
+  static targets = ["indexList", "editorStack", "strandWorkspace"]
 
   static values = {
     updateUrl: String,
@@ -47,18 +50,7 @@ export default class extends Controller {
     this.boundDragOverEditor = this.onDragOverEditor.bind(this)
     this.boundDrop = this.onDrop.bind(this)
     document.addEventListener("click", this.boundDocClick)
-    if (this.hasIndexListTarget) {
-      this.indexListTarget.addEventListener("dragstart", this.boundDragStart)
-      this.indexListTarget.addEventListener("dragend", this.boundDragEnd)
-      this.indexListTarget.addEventListener("dragover", this.boundDragOverIndex)
-      this.indexListTarget.addEventListener("drop", this.boundDrop)
-    }
-    if (this.hasEditorStackTarget) {
-      this.editorStackTarget.addEventListener("dragstart", this.boundDragStart)
-      this.editorStackTarget.addEventListener("dragend", this.boundDragEnd)
-      this.editorStackTarget.addEventListener("dragover", this.boundDragOverEditor)
-      this.editorStackTarget.addEventListener("drop", this.boundDrop)
-    }
+    this.attachDragListeners()
 
     this.scrollStrandRowIntoViewIfNeeded()
     this.revealAndFocusNewSequenceIfNeeded()
@@ -74,6 +66,30 @@ export default class extends Controller {
   disconnect() {
     document.removeEventListener("click", this.boundDocClick)
     this.stopGripPointerTracking()
+    this.detachDragListeners()
+    clearThreadPanelIndexDrag(threadPanelRootFrom(this.element))
+    if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
+      this.editorStackTarget.removeEventListener("turbo:frame-load", this.boundThreadBranchAlign)
+    }
+    disconnectThreadBranchStrandBridgeAlignment(this.element)
+  }
+
+  attachDragListeners() {
+    if (this.hasIndexListTarget) {
+      this.indexListTarget.addEventListener("dragstart", this.boundDragStart)
+      this.indexListTarget.addEventListener("dragend", this.boundDragEnd)
+      this.indexListTarget.addEventListener("dragover", this.boundDragOverIndex)
+      this.indexListTarget.addEventListener("drop", this.boundDrop)
+    }
+    if (this.hasEditorStackTarget) {
+      this.editorStackTarget.addEventListener("dragstart", this.boundDragStart)
+      this.editorStackTarget.addEventListener("dragend", this.boundDragEnd)
+      this.editorStackTarget.addEventListener("dragover", this.boundDragOverEditor)
+      this.editorStackTarget.addEventListener("drop", this.boundDrop)
+    }
+  }
+
+  detachDragListeners() {
     if (this.hasIndexListTarget) {
       this.indexListTarget.removeEventListener("dragstart", this.boundDragStart)
       this.indexListTarget.removeEventListener("dragend", this.boundDragEnd)
@@ -86,11 +102,6 @@ export default class extends Controller {
       this.editorStackTarget.removeEventListener("dragover", this.boundDragOverEditor)
       this.editorStackTarget.removeEventListener("drop", this.boundDrop)
     }
-    clearThreadPanelIndexDrag(threadPanelRootFrom(this.element))
-    if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
-      this.editorStackTarget.removeEventListener("turbo:frame-load", this.boundThreadBranchAlign)
-    }
-    disconnectThreadBranchStrandBridgeAlignment(this.element)
   }
 
   scrollStrandRowIntoViewIfNeeded() {
@@ -98,11 +109,16 @@ export default class extends Controller {
     const bundleId = u.searchParams.get("focus_bundle_id")
     const seqId = u.searchParams.get("focus_transformation_id")
     if ((!bundleId && !seqId) || !this.hasIndexListTarget) return
+    this.scrollStrandRowIntoView(bundleId ? `b:${bundleId}` : `s:${seqId}`)
+  }
+
+  /** @param {string} stepKey */
+  scrollStrandRowIntoView(stepKey) {
+    if (!this.hasIndexListTarget || !stepKey) return
     requestAnimationFrame(() => {
-      const sel = bundleId
-        ? `.workspace-thread-strand-row[data-strand-step="b:${bundleId}"]`
-        : `.workspace-thread-strand-row[data-strand-step="s:${seqId}"]`
-      const row = this.indexListTarget.querySelector(sel)
+      const row = this.indexListTarget.querySelector(
+        `.workspace-thread-strand-row[data-strand-step="${CSS.escape(stepKey)}"]`
+      )
       row?.scrollIntoView({ block: "nearest", behavior: "smooth" })
     })
   }
@@ -115,16 +131,28 @@ export default class extends Controller {
     const row = this.indexListTarget.querySelector(`.workspace-thread-strand-row[data-strand-step="s:${seqId}"]`)
     if (!row) return
 
+    this.revealAndFocusSequence(seqId, { stripUrlParam: true })
+  }
+
+  /**
+   * @param {string} publicId generative sequence public_id
+   * @param {{ stripUrlParam?: boolean }} [options]
+   */
+  revealAndFocusSequence(publicId, { stripUrlParam = false } = {}) {
+    const stepKey = `s:${publicId}`
+    this.scrollStrandRowIntoView(stepKey)
+
     const root = threadPanelRootFrom(this.element)
-    const editorFrame = editorFrameForStrandStep(root, `s:${seqId}`)
+    const editorFrame = editorFrameForStrandStep(root, stepKey)
     const frameId = editorFrame?.id
     if (!frameId) return
+
     const scrollWithinFrameId = sequenceInnerIdForEditorFrame(editorFrame)
     dispatchRevealThreadFrame(root, frameId, scrollWithinFrameId)
 
     let focused = false
     const stripFocusParam = () => {
-      if (!focused) return
+      if (!stripUrlParam || !focused) return
       const cur = new URL(window.location.href)
       if (!cur.searchParams.has("focus_transformation_id")) return
       cur.searchParams.delete("focus_transformation_id")
@@ -153,6 +181,79 @@ export default class extends Controller {
     frameEl.addEventListener("turbo:frame-load", focusTitle, { once: true })
     window.setTimeout(focusTitle, 400)
     window.setTimeout(focusTitle, 1100)
+  }
+
+  async insertSequence(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    if (!(form instanceof HTMLFormElement) || !form.action) return
+
+    this.closeAllOrderMenus()
+
+    const fd = new FormData(form)
+    const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]')
+    if (submitBtn instanceof HTMLButtonElement || submitBtn instanceof HTMLInputElement) {
+      submitBtn.disabled = true
+    }
+
+    try {
+      const res = await fetchAutosavePost(form.action, fd)
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        window.alert(body.error || "Could not add sequence.")
+        return
+      }
+      const payload = await res.json()
+      this.applyInsertedSequence(payload)
+    } catch (_err) {
+      window.alert("Network error while adding sequence.")
+    } finally {
+      if (submitBtn instanceof HTMLButtonElement || submitBtn instanceof HTMLInputElement) {
+        submitBtn.disabled = false
+      }
+    }
+  }
+
+  /** @param {Record<string, unknown>} payload */
+  applyInsertedSequence(payload) {
+    const seqPublicId = String(payload.sequence_public_id || "")
+    if (!seqPublicId) return
+
+    if (payload.strand_shell_html && this.hasStrandWorkspaceTarget) {
+      this.detachDragListeners()
+      if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
+        this.editorStackTarget.removeEventListener("turbo:frame-load", this.boundThreadBranchAlign)
+      }
+      this.strandWorkspaceTarget.innerHTML = String(payload.strand_shell_html)
+      this.attachDragListeners()
+      if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
+        this.editorStackTarget.addEventListener("turbo:frame-load", this.boundThreadBranchAlign)
+      }
+      syncThreadBranchStrandBridgeAlignment(this.element)
+    } else if (
+      payload.index_row_html &&
+      payload.editor_child_html &&
+      this.hasIndexListTarget &&
+      this.hasEditorStackTarget
+    ) {
+      const idxTemplate = document.createElement("template")
+      idxTemplate.innerHTML = String(payload.index_row_html).trim()
+      const idxRow = idxTemplate.content.firstElementChild
+      const edTemplate = document.createElement("template")
+      edTemplate.innerHTML = String(payload.editor_child_html).trim()
+      const edChild = edTemplate.content.firstElementChild
+      if (!(idxRow instanceof HTMLElement) || !(edChild instanceof HTMLElement)) return
+
+      insertStrandStepDom(this.indexListTarget, idxRow, edChild, {
+        insertPosition: String(payload.insert_position || "end"),
+        anchorStepKey: payload.anchor_step_key ? String(payload.anchor_step_key) : null
+      })
+      syncThreadBranchStrandBridgeAlignment(this.element)
+    }
+
+    requestAnimationFrame(() => {
+      this.revealAndFocusSequence(seqPublicId)
+    })
   }
 
   revealAndFocusBundleIfNeeded() {
@@ -275,11 +376,13 @@ export default class extends Controller {
     const btn = event.currentTarget
     const group = btn.closest(".workspace-thread-tf-order-menu-group")
     const sid = btn.dataset.submenuId
-    const topMenu = btn.closest(".workspace-thread-tf-order-menu")
+    const menuScope =
+      btn.closest(".workspace-thread-tf-order-submenu") ||
+      btn.closest(".workspace-thread-tf-order-menu")
     const sub = group?.querySelector(`.workspace-thread-tf-order-submenu[data-submenu-id="${sid}"]`)
-    if (!sub) return
+    if (!sub || !menuScope) return
     const willOpen = sub.hidden
-    this.closeOrderSubmenus(topMenu)
+    this.closeOrderSubmenus(menuScope)
     if (willOpen) {
       sub.hidden = false
       btn.setAttribute("aria-expanded", "true")
@@ -302,7 +405,7 @@ export default class extends Controller {
     dispatchRevealThreadFrame(root, frameId, scrollWithinFrameId)
   }
 
-  copySequenceAsText(event) {
+  async copySequenceAsText(event) {
     event.preventDefault()
     event.stopPropagation()
     this.closeAllOrderMenus()
@@ -311,23 +414,29 @@ export default class extends Controller {
     const stepKey = row?.dataset.strandStep
     if (!stepKey?.startsWith("s:")) return
 
-    const seqId = stepKey.slice(2)
-    let text = null
+    const datasetRaw = event.currentTarget.dataset.copyText
+    const root = threadPanelRootFrom(this.element)
+    const frame = editorFrameForStrandStep(root, stepKey)
+    const innerId = sequenceInnerIdForEditorFrame(frame)
 
-    const editorInner = document.getElementById(`thread_editor_sequence_inner_${seqId}`)
-    if (editorInner) {
-      text = buildSequenceCopyTextFromEditorRoot(editorInner)
+    let editorInner =
+      (innerId ? document.getElementById(innerId) : null) ??
+      frame?.querySelector("[id^='thread_editor_sequence_inner_']")
+    let text = resolveSequenceCopyText({ editorRoot: editorInner, datasetRaw })
+
+    if (isCopyTextBlank(text) && frame?.src) {
+      await waitForTurboFrameEditorInner(frame, { innerId: innerId ?? undefined })
+      editorInner =
+        (innerId ? document.getElementById(innerId) : null) ??
+        frame?.querySelector("[id^='thread_editor_sequence_inner_']")
+      text = resolveSequenceCopyText({ editorRoot: editorInner, datasetRaw })
     }
 
-    if (!text) {
-      text = parseCopyTextDataset(event.currentTarget.dataset.copyText)
-    }
-
-    if (!text) return
+    if (isCopyTextBlank(text)) return
     void navigator.clipboard.writeText(text)
   }
 
-  copyBundleAsText(event) {
+  async copyBundleAsText(event) {
     event.preventDefault()
     event.stopPropagation()
     this.closeAllOrderMenus()
@@ -336,20 +445,25 @@ export default class extends Controller {
     const stepKey = row?.dataset.strandStep
     if (!stepKey?.startsWith("b:")) return
 
-    const bundleId = stepKey.slice(2)
-    let text = null
+    const datasetRaw = event.currentTarget.dataset.copyText
+    const root = threadPanelRootFrom(this.element)
+    const bundleFrame = editorFrameForStrandStep(root, stepKey)
 
-    const bundleFrame = document.getElementById(`thread_editor_bundle_${bundleId}`)
-    const bundleMain = bundleFrame?.querySelector("main.sequence-editor--bundle")
-    if (bundleMain) {
-      text = buildBundleCopyTextFromEditorRoot(bundleMain)
+    let bundleMain = bundleFrame?.querySelector("main.sequence-editor--bundle")
+    let text = bundleMain ? buildBundleCopyTextFromEditorRoot(bundleMain) : null
+    if (isCopyTextBlank(text)) text = parseCopyTextDataset(datasetRaw)
+
+    if (isCopyTextBlank(text) && bundleFrame?.src) {
+      await waitForTurboFrameEditorInner(bundleFrame, {
+        innerId: null,
+        timeoutMs: 8000
+      })
+      bundleMain = bundleFrame?.querySelector("main.sequence-editor--bundle")
+      text = bundleMain ? buildBundleCopyTextFromEditorRoot(bundleMain) : null
+      if (isCopyTextBlank(text)) text = parseCopyTextDataset(datasetRaw)
     }
 
-    if (!text) {
-      text = parseCopyTextDataset(event.currentTarget.dataset.copyText)
-    }
-
-    if (!text) return
+    if (isCopyTextBlank(text)) return
     void navigator.clipboard.writeText(text)
   }
 
@@ -448,14 +562,6 @@ export default class extends Controller {
   onDragStart(event) {
     const row = event.target.closest?.(".workspace-thread-strand-row")
     if (!row || !this.element.contains(row)) {
-      event.preventDefault()
-      return
-    }
-    if (!this.gripPointerMoved) {
-      event.preventDefault()
-      return
-    }
-    if (!this.gripPressActive) {
       event.preventDefault()
       return
     }

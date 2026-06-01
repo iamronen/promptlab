@@ -31,8 +31,13 @@ export default class extends Controller {
     const frame = /** @type {HTMLElement | undefined} */ (event.target)
     if (frame?.id !== "fabric_thread_panel") return
 
-    const url = new URL(window.location.href)
-    const id = url.searchParams.get("weave_thread")?.trim()
+    const fromPanel = frame
+      .querySelector("[data-thread-panel-id]")
+      ?.getAttribute("data-thread-panel-id")
+      ?.trim()
+
+    const fromUrl = new URL(window.location.href).searchParams.get("weave_thread")?.trim()
+    const id = fromPanel || fromUrl
     if (!id) return
 
     this.selectedIdValue = id

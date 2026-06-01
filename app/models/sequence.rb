@@ -16,6 +16,7 @@ class Sequence < ApplicationRecord
   UNTITLED_THREAD_BRANCH_TITLE = "Untitled thread"
 
   MoveToThreadDestinationGroups = Struct.new(:parents, :parallels, :children, :cousins, keyword_init: true)
+  AttachBranchThreadMenuGroups = Struct.new(:direct_children, :grandchildren, :orphans_children, keyword_init: true)
 
   belongs_to :project, inverse_of: :sequences
   belongs_to :created_by, class_name: "User", inverse_of: :created_sequences
@@ -129,10 +130,15 @@ class Sequence < ApplicationRecord
   before_validation :sync_bundle_title_from_first_pipeline, if: :bundle?
 
   before_destroy :prevent_root_thread_destroy
-  # Prepend so we read parent_dependencies before has_many(dependent: :destroy) removes those rows.
+  # Prepend so we read parent_dependencies / ThreadNodes before has_many(dependent: :destroy) removes rows.
+  # Reparent callbacks are registered last so they run first among prepended hooks.
   before_destroy :remove_self_from_bundle_pipeline_steps, prepend: true, if: :sequence?
   before_destroy :remove_self_from_thread_steps, prepend: true, if: -> { bundle? || sequence? }
   before_destroy :nullify_thread_nodes_parent_bundle, prepend: true, if: :bundle?
+  before_destroy :reparent_branch_children_before_thread_destroy, prepend: true,
+                 if: -> { thread? && !is_genesis? && !is_orphans? }
+  before_destroy :reparent_anchored_child_threads_before_destroy, prepend: true,
+                 if: -> { sequence? && anchors_child_threads? }
 
   after_save :sync_sequence_step_dependency_rows, if: :should_sync_sequence_step_rows?
   after_save :sync_thread_step_dependency_rows, if: :should_sync_thread_step_rows?
@@ -586,36 +592,72 @@ class Sequence < ApplicationRecord
   end
 
   # Branched threads that can be re-anchored onto +anchor_sequence_id+ (optional +anchor_bundle_id+).
-  # Direct child threads of this strand, strand-ordered; excludes no-op (already anchored at this anchor).
-  def attach_branch_thread_menu_candidates(anchor_sequence_id:, anchor_bundle_id: nil)
-    return [] unless thread?
+  # +direct_children+ are immediate child threads; +grandchildren+ are their child threads (strand-ordered);
+  # +orphans_children+ are direct children of the project Orphans thread.
+  def attach_branch_thread_menu_groups(anchor_sequence_id:, anchor_bundle_id: nil)
+    empty = AttachBranchThreadMenuGroups.new(direct_children: [], grandchildren: [], orphans_children: [])
+    return empty unless thread?
 
-    sid = anchor_sequence_id.to_i
-    return [] if sid <= 0
+    sid = resolve_generative_sequence_id_for_attach_menu(anchor_sequence_id)
+    return empty unless sid
 
-    bid = anchor_bundle_id.to_i
-    bid = nil unless bid.positive?
+    bid = resolve_bundle_id_for_attach_menu(anchor_bundle_id)
 
-    direct_child_threads_ordered_for_attach_menu.filter_map do |t|
-      next unless t.thread?
-      next if t.is_genesis? || t.is_orphans?
+    direct_ids = {}
+    direct = attach_branch_threads_attachable_at_anchor(
+      direct_child_threads_ordered_for_attach_menu,
+      anchor_sequence_id: sid,
+      anchor_bundle_id: bid,
+      seen: direct_ids
+    )
 
-      node = t.thread_node_as_child
-      next unless node
+    grandchildren = []
+    direct_child_threads_ordered_for_attach_menu.each do |child|
+      ordered_child_threads_for_parent(child).each do |t|
+        next if direct_ids[t.id]
 
-      next if node.parent_thread_id == id &&
-              node.parent_generative_sequence_id == sid &&
-              (node.parent_bundle_id || 0) == (bid || 0)
+        attachable = attach_branch_thread_attachable_at_anchor?(
+          t,
+          anchor_sequence_id: sid,
+          anchor_bundle_id: bid
+        )
+        next unless attachable
 
-      t
+        direct_ids[t.id] = true
+        grandchildren << t
+      end
     end
+
+    orphans_children = attach_branch_orphans_children_attachable_at_anchor(
+      anchor_sequence_id: sid,
+      anchor_bundle_id: bid,
+      seen: direct_ids
+    )
+
+    AttachBranchThreadMenuGroups.new(
+      direct_children: direct,
+      grandchildren: grandchildren,
+      orphans_children: orphans_children
+    )
   end
 
-  def attach_branch_thread_menu_candidates_any?(anchor_sequence_id:, anchor_bundle_id: nil)
-    attach_branch_thread_menu_candidates(
+  def attach_branch_thread_menu_enabled?(anchor_sequence_id:, anchor_bundle_id: nil)
+    g = attach_branch_thread_menu_groups(
       anchor_sequence_id: anchor_sequence_id,
       anchor_bundle_id: anchor_bundle_id
-    ).any?
+    )
+    g.direct_children.any? || g.grandchildren.any? || g.orphans_children.any?
+  end
+
+  # Strand has at least one branched descendant (direct, grandchild, or Orphans child) before anchor filtering.
+  def attach_branch_thread_menu_relevant?
+    return false unless thread?
+
+    direct_child_threads_ordered_for_attach_menu.any? { |t| attach_branch_thread_menu_thread_eligible?(t) } ||
+      direct_child_threads_ordered_for_attach_menu.any? do |child|
+        ordered_child_threads_for_parent(child).any? { |t| attach_branch_thread_menu_thread_eligible?(t) }
+      end ||
+      attach_branch_orphans_thread_menu_has_eligible_children?
   end
 
   private
@@ -685,6 +727,78 @@ class Sequence < ApplicationRecord
     return [] unless thread?
 
     ordered_child_threads_for_parent(self)
+  end
+
+  def resolve_generative_sequence_id_for_attach_menu(raw)
+    return nil if raw.blank?
+
+    id = raw.to_i
+    if id.positive?
+      rec = project.sequences.generative_sequences.find_by(id: id)
+      return rec.id if rec
+    end
+
+    project.sequences.generative_sequences.find_by(public_id: raw.to_s.strip)&.id
+  end
+
+  def resolve_bundle_id_for_attach_menu(raw)
+    return nil if raw.blank?
+
+    id = raw.to_i
+    if id.positive?
+      rec = project.sequences.bundles.find_by(id: id)
+      return rec.id if rec
+    end
+
+    project.sequences.bundles.find_by(public_id: raw.to_s.strip)&.id
+  end
+
+  def attach_branch_threads_attachable_at_anchor(threads, anchor_sequence_id:, anchor_bundle_id:, seen:)
+    threads.filter_map do |t|
+      next if seen[t.id]
+      next unless attach_branch_thread_attachable_at_anchor?(
+        t,
+        anchor_sequence_id: anchor_sequence_id,
+        anchor_bundle_id: anchor_bundle_id
+      )
+
+      seen[t.id] = true
+      t
+    end
+  end
+
+  def attach_branch_thread_attachable_at_anchor?(thread, anchor_sequence_id:, anchor_bundle_id:)
+    return false unless attach_branch_thread_menu_thread_eligible?(thread)
+
+    node = thread.thread_node_as_child
+    return false unless node
+
+    !(node.parent_thread_id == id &&
+      node.parent_generative_sequence_id == anchor_sequence_id &&
+      (node.parent_bundle_id || 0) == (anchor_bundle_id || 0))
+  end
+
+  def attach_branch_thread_menu_thread_eligible?(thread)
+    thread.thread? && !thread.is_genesis? && !thread.is_orphans? && thread.thread_node_as_child.present?
+  end
+
+  def attach_branch_orphans_thread_menu_has_eligible_children?
+    orphans = project.orphans_thread
+    return false unless orphans
+
+    ordered_child_threads_for_parent(orphans).any? { |t| attach_branch_thread_menu_thread_eligible?(t) }
+  end
+
+  def attach_branch_orphans_children_attachable_at_anchor(anchor_sequence_id:, anchor_bundle_id:, seen:)
+    orphans = project.orphans_thread
+    return [] unless orphans
+
+    attach_branch_threads_attachable_at_anchor(
+      ordered_child_threads_for_parent(orphans),
+      anchor_sequence_id: anchor_sequence_id,
+      anchor_bundle_id: anchor_bundle_id,
+      seen: seen
+    )
   end
 
   def plain_copy_field(value)
@@ -782,6 +896,23 @@ class Sequence < ApplicationRecord
     return if Thread.current[:wiping_project_id_for_sequences].to_i == project_id.to_i
 
     errors.add(:base, "Cannot destroy root thread")
+    throw :abort
+  end
+
+  def reparent_anchored_child_threads_before_destroy
+    WeaveThreadOrphanReparent.reparent_anchored_children_to_orphans!(self)
+  rescue WeaveThreadOrphanReparent::ReparentError => e
+    errors.add(:base, "Cannot delete sequence: #{e.message}")
+    throw :abort
+  end
+
+  def reparent_branch_children_before_thread_destroy
+    return if Thread.current[:wiping_project_id_for_sequences].to_i == project_id.to_i
+    return unless thread_nodes_as_parent_thread.exists?
+
+    WeaveThreadOrphanReparent.reparent_parent_thread_children_to_orphans!(self)
+  rescue WeaveThreadOrphanReparent::ReparentError => e
+    errors.add(:base, "Cannot delete thread: #{e.message}")
     throw :abort
   end
 

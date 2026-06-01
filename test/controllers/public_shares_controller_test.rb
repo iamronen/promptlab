@@ -17,6 +17,7 @@ class PublicSharesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1.public-share-reader-title", text: "Public Genesis"
     assert_select "[data-controller='public-share-reader']"
+    assert_select ".public-share-reader-header nav[data-public-share-reader-target='topNav']"
     assert_select ".public-share-reader-attribution", text: "Powered by Sequential"
     assert_select ".application-shell", count: 0
     assert_no_match(/preview coming soon/i, response.body)

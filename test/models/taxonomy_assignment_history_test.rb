@@ -56,7 +56,7 @@ class TaxonomyAssignmentHistoryTest < ActiveSupport::TestCase
     assert_includes history.errors[:ended_at], "must be on or after assigned_at"
   end
 
-  test "rejects bundle sequence" do
+  test "accepts bundle sequence" do
     bundle =
       @project.sequences.create!(
         kind: :bundle,
@@ -78,7 +78,7 @@ class TaxonomyAssignmentHistoryTest < ActiveSupport::TestCase
         ended_at: 1.hour.ago
       )
 
-    refute history.valid?
-    assert_includes history.errors[:sequence_id], "must be a generative sequence"
+    assert history.valid?
+    assert history.save
   end
 end

@@ -83,6 +83,7 @@ module ThreadStrandMutations
 
   def thread_insert_sequence
     insert = params[:insert].to_s
+    strand_was_empty = @sequence.strand_step_pairs.empty?
     new_seq = nil
 
     ActiveRecord::Base.transaction do
@@ -128,7 +129,15 @@ module ThreadStrandMutations
     end
 
     if new_seq&.persisted?
-      redirect_to thread_redirect_url(focus_transformation_id: new_seq.public_id), notice: "Sequence added."
+      if workspace_autosave_request?
+        render json: thread_insert_sequence_autosave_json(new_seq, strand_was_empty: strand_was_empty), status: :created
+      else
+        redirect_to thread_redirect_url(focus_transformation_id: new_seq.public_id), notice: "Sequence added."
+      end
+    elsif workspace_autosave_request?
+      render json: {
+        error: new_seq&.errors&.full_messages&.to_sentence.presence || "Could not add sequence."
+      }, status: :unprocessable_entity
     else
       redirect_to thread_redirect_url,
                   alert: new_seq&.errors&.full_messages&.to_sentence.presence || "Could not add sequence."
@@ -575,7 +584,7 @@ module ThreadStrandMutations
         else
           thread_redirect_url(merged_opts.symbolize_keys)
         end
-      redirect_to next_url, notice: "Sequence moved to thread."
+      redirect_to next_url, notice: "Sequence moved to thread.", turbo_frame: "_top"
     else
       respond_move_sequence_failure(err_msg)
     end
@@ -692,7 +701,7 @@ module ThreadStrandMutations
         else
           thread_redirect_url(merged_opts.symbolize_keys)
         end
-      redirect_to next_url, notice: "Bundle moved to thread."
+      redirect_to next_url, notice: "Bundle moved to thread.", turbo_frame: "_top"
     else
       respond_move_sequence_failure(err_msg)
     end
@@ -791,7 +800,7 @@ module ThreadStrandMutations
         else
           thread_redirect_url(merged_opts.symbolize_keys)
         end
-      redirect_to next_url, notice: "Thread branch attached."
+      redirect_to next_url, notice: "Thread branch attached.", turbo_frame: "_top"
     else
       respond_move_sequence_failure(err_msg)
     end
@@ -1086,6 +1095,113 @@ module ThreadStrandMutations
 
     redirect_to open_project_path(@project), alert: "Thread not found."
     nil
+  end
+
+  def thread_insert_sequence_autosave_json(new_seq, strand_was_empty:)
+    ensure_thread_insert_render_context!
+
+    @sequence.reload
+    strand_steps = @sequence.ordered_steps
+    row_index = strand_steps.index { |row| row.sequence_id == new_seq.id }
+    row = strand_steps[row_index]
+    editor_return_path = thread_insert_editor_return_path
+    embed_query = workspace_editor_redirect_options.except(:focus_bundle_id, :focus_transformation_id)
+    scope_h = thread_insert_scope_hash
+    strand_branch_map = @sequence.branch_child_threads_by_anchor_generative_sequence_id
+    insert = params[:insert].to_s
+
+    payload = {
+      sequence_public_id: new_seq.public_id,
+      step_key: row.step_key,
+      row_index: row_index,
+      insert_position: insert,
+      anchor_step_key: thread_insert_anchor_step_key(insert)
+    }
+
+    unless strand_was_empty
+      payload[:index_row_html] = render_to_string(
+        partial: "sequences/workspace_thread_strand_step_row",
+        formats: [:html],
+        locals: {
+          row: row,
+          row_index: row_index,
+          strand_steps: strand_steps,
+          strand_thread: @sequence,
+          editor_return_path: editor_return_path,
+          show_view_in_menu: true,
+          branch_child_threads_by_anchor: strand_branch_map,
+          thread_index_embed_query: embed_query
+        }
+      )
+      payload[:editor_child_html] = render_to_string(
+        partial: "sequences/workspace_thread_strand_editor_child",
+        formats: [:html],
+        locals: {
+          row: row,
+          row_index: row_index,
+          strand_steps: strand_steps,
+          strand_step_number: row_index + 1,
+          strand_thread: @sequence,
+          editor_return_path: editor_return_path,
+          embed_query: embed_query
+        }
+      )
+    end
+
+    if strand_was_empty
+      payload[:strand_shell_html] = render_to_string(
+        partial: "sequences/workspace_thread_panel_strand_shell",
+        formats: [:html],
+        locals: {
+          panel_thread: @sequence,
+          strand_steps: strand_steps,
+          embed_query: embed_query,
+          editor_return_path: editor_return_path,
+          selected_weave_thread_id: @selected_weave_thread_id,
+          workspace_thread_scope_hash: scope_h
+        }
+      )
+    end
+
+    payload
+  end
+
+  def ensure_thread_insert_render_context!
+    preload_workspace_public_ids!
+    @selected_weave_thread_id =
+      parse_sequence_public_id(params[:weave_thread]).presence || @sequence.public_id
+    @thread_panel_partner_thread = resolve_thread_panel_partner_thread
+  end
+
+  def thread_insert_editor_return_path
+    ref = params[:redirect_to].to_s
+    return ref if ref.start_with?("/") && !ref.include?("..")
+
+    request.fullpath
+  end
+
+  def thread_insert_scope_hash
+    wt = @selected_weave_thread_id
+    return {} unless wt.present?
+
+    h = { weave_thread: wt }
+    open_list = parse_open_threads_param(params[:open_threads])
+    h[:open_threads] = open_list.join(",") if open_list.any?
+    tp = parse_sequence_public_id(params[:thread_partner])
+    if tp.present? && thread_partner_link_valid?(tp, wt)
+      h[:thread_partner] = tp
+    end
+    h
+  end
+
+  def thread_insert_anchor_step_key(insert)
+    return nil unless %w[before after].include?(insert)
+
+    kind_prefix = params[:relative_kind].to_s == "bundle" ? "b" : "s"
+    pub = parse_sequence_public_id(params[:relative_to_id])
+    return nil if pub.blank?
+
+    "#{kind_prefix}:#{pub}"
   end
 
   # Accepts strand_step_tokens[] as "b:public_id" / "s:public_id", or strand_steps as JSON pairs, or legacy bundle_ids.

@@ -25,7 +25,7 @@
         <%= link_to seg.title,
                     fabric_breadcrumb_thread_path(ancestor_thread),
                     class: "workspace-thread-panel-title-breadcrumb-ancestor no-underline",
-                    data: fabric_thread_panel_turbo_frame_data %>
+                    data: fabric_thread_panel_link_data(ancestor_thread) %>
       <% else %>
         <span class="workspace-thread-panel-title-breadcrumb-ancestor"><%= seg.title %></span>
       <% end %>

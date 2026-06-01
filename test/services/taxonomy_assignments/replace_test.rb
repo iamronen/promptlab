@@ -140,6 +140,49 @@ class TaxonomyAssignmentsReplaceTest < ActiveSupport::TestCase
     assert_equal 1, TaxonomyAssignmentHistory.where(sequence_id: @sequence.id, taxonomy_id: @taxonomy.id).count
   end
 
+  test "process taxonomy change archives prior assignment for bundle" do
+    @taxonomy.update!(process_tracking: true, applies_to_bundles: true)
+    term_b = @taxonomy.taxonomy_terms.create!(label: "Next", position: 2)
+    bundle =
+      @project.sequences.create!(
+        kind: :bundle,
+        title: "B",
+        intent: "i",
+        position: 2,
+        steps_data: [],
+        is_term: false
+      )
+
+    replacer =
+      TaxonomyAssignments::Replace.new(
+        sequence: bundle,
+        assignments: [{ "taxonomy_id" => @taxonomy.id, "taxonomy_term_ids" => [@term.id] }]
+      )
+    assert replacer.call
+
+    first = TaxonomyAssignment.find_by!(sequence_id: bundle.id, taxonomy_id: @taxonomy.id)
+    first_assigned_at = first.assigned_at
+
+    travel 1.hour do
+      replacer =
+        TaxonomyAssignments::Replace.new(
+          sequence: bundle,
+          assignments: [{ "taxonomy_id" => @taxonomy.id, "taxonomy_term_ids" => [term_b.id] }]
+        )
+      assert replacer.call
+
+      current = TaxonomyAssignment.find_by!(sequence_id: bundle.id, taxonomy_id: @taxonomy.id)
+      assert_equal term_b.id, current.taxonomy_term_id
+      assert_equal 1, TaxonomyAssignmentHistory.where(sequence_id: bundle.id, taxonomy_id: @taxonomy.id).count
+
+      history = TaxonomyAssignmentHistory.find_by!(sequence_id: bundle.id, taxonomy_id: @taxonomy.id)
+      assert_equal @term.id, history.taxonomy_term_id
+      assert_equal @term.label, history.label_snapshot
+      assert_in_delta first_assigned_at.to_f, history.assigned_at.to_f, 1.0
+      assert_in_delta Time.current.to_f, history.ended_at.to_f, 1.0
+    end
+  end
+
   test "non-process taxonomy still replaces rows without history" do
     term_b = @taxonomy.taxonomy_terms.create!(label: "Next", position: 2)
 

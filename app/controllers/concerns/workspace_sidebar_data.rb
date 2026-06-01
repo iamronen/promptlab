@@ -19,12 +19,19 @@ module WorkspaceSidebarData
                   :workspace_board_refresh_path,
                   :workspace_thread_scope_params, :fabric_thread_path, :fabric_breadcrumb_thread_path,
                   :fabric_panel_thread, :fabric_selected_weave_thread_id,
-                  :fabric_thread_panel_turbo_frame_data,
+                  :fabric_thread_panel_turbo_frame_data, :fabric_thread_panel_link_data,
                   :thread_workspace_open_threads_param if respond_to?(:helper_method)
   end
 
   def fabric_thread_panel_turbo_frame_data
     { turbo_frame: FABRIC_THREAD_PANEL_FRAME }
+  end
+
+  def fabric_thread_panel_link_data(thread)
+    fabric_thread_panel_turbo_frame_data.merge(
+      thread_id: thread.public_id,
+      action: "click->weave-panel#select"
+    )
   end
 
   def fabric_thread_panel_frame_request?

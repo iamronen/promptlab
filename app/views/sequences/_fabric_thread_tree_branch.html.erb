@@ -18,7 +18,7 @@
         <%= link_to thread.title.to_s.truncate(80),
                     fabric_thread_path(thread),
                     class: "fabric-tree-thread-select prompt-fabric-thread-select#{" is-selected" if selected_id == thread.public_id}",
-                    data: fabric_thread_panel_turbo_frame_data.merge(thread_id: thread.public_id),
+                    data: fabric_thread_panel_link_data(thread),
                     role: "treeitem",
                     aria: { current: (selected_id == thread.public_id ? "page" : nil) } %>
       </span>
@@ -39,7 +39,7 @@
       <%= link_to thread.title.to_s.truncate(80),
                   fabric_thread_path(thread),
                   class: "fabric-tree-thread-select prompt-fabric-thread-select#{" is-selected" if selected_id == thread.public_id}",
-                  data: fabric_thread_panel_turbo_frame_data.merge(thread_id: thread.public_id),
+                  data: fabric_thread_panel_link_data(thread),
                   role: "treeitem",
                   aria: { current: (selected_id == thread.public_id ? "page" : nil) } %>
     </div>

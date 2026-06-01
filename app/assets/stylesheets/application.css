@@ -29,7 +29,6 @@
 body {
   margin: 0;
   color: #17202a;
-  background: #f7f8fa;
 }
 
 .workspace-thread-tf {
@@ -1105,6 +1104,24 @@ body {
 .step-menu-submenu-host:hover .step-submenu,
 .step-menu-submenu-host:focus-within .step-submenu {
   display: flex;
+}
+
+.step-submenu.step-submenu--scrollable > .step-menu-submenu-host--nested {
+  position: relative;
+}
+
+.step-submenu--nested-flyout-host {
+  overflow: visible;
+}
+
+.step-submenu__scroll-body.step-submenu--scrollable {
+  max-height: min(50vh, 16rem);
+  overflow-y: auto;
+  overflow-x: visible;
+}
+
+.step-submenu--nested-flyout-host > .step-menu-submenu-host--nested {
+  position: relative;
 }
 
 .step-submenu button {

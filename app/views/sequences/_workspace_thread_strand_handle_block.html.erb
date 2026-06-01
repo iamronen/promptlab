@@ -96,7 +96,14 @@
                           relative_to_id: ref_public_id,
                           redirect_to: editor_return_path
                         }.merge(workspace_thread_scope_params).compact,
-                        form: { class: "workspace-thread-tf-order-menu-form", data: { turbo_submits_with: "…" } },
+                        form: {
+                          class: "workspace-thread-tf-order-menu-form",
+                          data: {
+                            turbo: false,
+                            turbo_submits_with: "…",
+                            action: "submit->thread-strand-panel#insertSequence"
+                          }
+                        },
                         class: "workspace-thread-tf-order-menu-item" %>
           <%= button_to "After",
                         thread_insert_sequence_project_sequence_path(@project, strand_thread),
@@ -107,7 +114,13 @@
                           relative_to_id: ref_public_id,
                           redirect_to: editor_return_path
                         }.merge(workspace_thread_scope_params).compact,
-                        form: { class: "workspace-thread-tf-order-menu-form" },
+                        form: {
+                          class: "workspace-thread-tf-order-menu-form",
+                          data: {
+                            turbo: false,
+                            action: "submit->thread-strand-panel#insertSequence"
+                          }
+                        },
                         class: "workspace-thread-tf-order-menu-item" %>
         </div>
       </div>
@@ -186,19 +199,24 @@
                    editor_return_path: editor_return_path,
                    scope_params: workspace_thread_scope_params %>
       <% end %>
+      <% if strand_thread.present? %>
+        <% attach_menu_groups =
+             is_bundle ? Sequence::AttachBranchThreadMenuGroups.new(direct_children: [], grandchildren: [], orphans_children: []) :
+               strand_thread.attach_branch_thread_menu_groups(
+                 anchor_sequence_id: ref_id
+               ) %>
+        <% attach_disabled =
+             is_bundle || !strand_thread.attach_branch_thread_menu_enabled?(anchor_sequence_id: ref_id) %>
+        <%= render "sequences/attach_branch_thread_menu_destinations",
+                   menu_groups: attach_menu_groups,
+                   disabled: attach_disabled,
+                   variant: :workspace,
+                   target_parent_thread: strand_thread,
+                   anchor_sequence_id: ref_public_id,
+                   editor_return_path: editor_return_path,
+                   scope_params: workspace_thread_scope_params %>
+      <% end %>
       <% unless is_bundle %>
-        <% if strand_thread.present? && strand_thread.attach_branch_thread_menu_candidates_any?(anchor_sequence_id: ref_id) %>
-          <%= render "sequences/attach_branch_thread_menu_destinations",
-                     candidates:
-                       strand_thread.attach_branch_thread_menu_candidates(
-                         anchor_sequence_id: ref_id
-                       ),
-                     variant: :workspace,
-                     target_parent_thread: strand_thread,
-                     anchor_sequence_id: ref_public_id,
-                     editor_return_path: editor_return_path,
-                     scope_params: workspace_thread_scope_params %>
-        <% end %>
         <button
           type="button"
           role="menuitem"
@@ -242,7 +260,10 @@
                       params: { redirect_to: editor_return_path }.merge(workspace_thread_scope_params).compact,
                       form: {
                         class: "workspace-thread-tf-order-menu-form",
-                        data: { turbo_confirm: "Delete this bundle? This cannot be undone." }
+                        data: {
+                          turbo_confirm: "Delete this bundle? This cannot be undone.",
+                          turbo_frame: "_top"
+                        }
                       },
                       class: "workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--danger" %>
       <% else %>
@@ -271,7 +292,10 @@
                       params: { redirect_to: editor_return_path, workspace_mode: workspace_mode_param }.merge(workspace_thread_scope_params).compact,
                       form: {
                         class: "workspace-thread-tf-order-menu-form",
-                        data: { turbo_confirm: "Delete this sequence? This cannot be undone." }
+                        data: {
+                          turbo_confirm: "Delete this sequence? This cannot be undone.",
+                          turbo_frame: "_top"
+                        }
                       },
                       class: "workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--danger" %>
       <% end %>

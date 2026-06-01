@@ -6,10 +6,12 @@
       draggable="false"
       class="workspace-thread-tf-order-btn workspace-thread-tf-drag-handle thread-embed-sequence-step-drag-handle"
       title="Sequence actions · drag to reorder"
-      aria-label="Sequence actions. Click for menu."
+      aria-label="Sequence actions. Click for menu, or drag to reorder."
       aria-haspopup="true"
       aria-expanded="false"
       data-action="
+        mousedown->sequence-editor#armDrag
+        mouseup->sequence-editor#disarmDrag
         keydown->sequence-editor#threadHandleMenuKeydown
         click->sequence-editor#toggleThreadEmbedStepHandleMenu
       "
@@ -53,21 +55,24 @@
       <% attach_bundle_id = local_assigns[:attach_bundle_id] %>
       <% attach_editor_return_path = local_assigns.fetch(:attach_editor_return_path) { request.fullpath } %>
       <% if strand_thread.present? && anchor_sequence.present? %>
-        <% attach_candidates =
-             strand_thread.attach_branch_thread_menu_candidates(
+        <% attach_bundle_public_id = attach_bundle_id.to_s %>
+        <% attach_menu_groups =
+             strand_thread.attach_branch_thread_menu_groups(
                anchor_sequence_id: anchor_sequence.public_id,
-               anchor_bundle_id: attach_bundle_id
+               anchor_bundle_id: attach_bundle_public_id.presence
              ) %>
-        <% if attach_candidates.any? %>
-          <%= render "sequences/attach_branch_thread_menu_destinations",
-                     candidates: attach_candidates,
-                     variant: :embed,
-                     target_parent_thread: strand_thread,
+        <%= render "sequences/attach_branch_thread_menu_destinations",
+                   menu_groups: attach_menu_groups,
+                   disabled: !strand_thread.attach_branch_thread_menu_enabled?(
                      anchor_sequence_id: anchor_sequence.public_id,
-                     anchor_bundle_id: attach_bundle_id,
-                     editor_return_path: attach_editor_return_path,
-                     scope_params: workspace_thread_scope_params %>
-        <% end %>
+                     anchor_bundle_id: attach_bundle_public_id.presence
+                   ),
+                   variant: :embed,
+                   target_parent_thread: strand_thread,
+                   anchor_sequence_id: anchor_sequence.public_id,
+                   anchor_bundle_id: attach_bundle_public_id.presence,
+                   editor_return_path: attach_editor_return_path,
+                   scope_params: workspace_thread_scope_params %>
       <% end %>
       <hr class="step-menu-sep step-menu-sep--thread-handle" role="separator" aria-hidden="true" />
       <% anchor_sequence = local_assigns[:anchor_sequence] %>

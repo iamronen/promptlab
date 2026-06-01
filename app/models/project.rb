@@ -20,7 +20,7 @@ class Project < ApplicationRecord
   # they run before user `around_destroy` begins, so root threads abort first.
   around_destroy :with_sequence_teardown_thread_flag, prepend: true
 
-  after_create :ensure_genesis_thread
+  after_create :ensure_genesis_thread, :ensure_orphans_thread
 
   def self.generate_public_id
     loop do
@@ -43,6 +43,24 @@ class Project < ApplicationRecord
 
   def orphans_thread
     sequences.orphans_threads.first
+  end
+
+  def ensure_orphans_thread
+    existing = sequences.orphans_threads.first
+    return existing if existing
+
+    next_pos = sequences.where(kind: :thread).maximum(:position).to_i + 1
+    sequences.create!(
+      kind: :thread,
+      title: Sequence::ORPHANS_THREAD_TITLE,
+      intent: Sequence::ORPHANS_THREAD_INTENT,
+      position: next_pos,
+      steps_data: [],
+      is_term: false,
+      is_genesis: false,
+      is_orphans: true,
+      created_by: user
+    )
   end
 
   def shared_threads
@@ -143,7 +161,9 @@ class Project < ApplicationRecord
       steps_data: [],
       is_term: false,
       is_genesis: true,
-      is_orphans: false
+      is_orphans: false,
+      created_by: user
     )
   end
+
 end

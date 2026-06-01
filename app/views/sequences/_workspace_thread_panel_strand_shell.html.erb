@@ -1,0 +1,83 @@
+<%#
+  locals:
+    panel_thread:, strand_steps:, embed_query:, editor_return_path:, selected_weave_thread_id:, workspace_thread_scope_hash:
+%>
+<% panel_thread = local_assigns.fetch(:panel_thread) %>
+<% strand_steps = local_assigns.fetch(:strand_steps) %>
+<% embed_query = local_assigns.fetch(:embed_query) %>
+<% editor_return_path = local_assigns.fetch(:editor_return_path) %>
+<% selected_weave_thread_id = local_assigns.fetch(:selected_weave_thread_id) %>
+<% scope_h = local_assigns.fetch(:workspace_thread_scope_hash) %>
+<% strand_branch_map = panel_thread.branch_child_threads_by_anchor_generative_sequence_id %>
+<% insert_sequence_form_data = { turbo: false, action: "submit->thread-strand-panel#insertSequence" } %>
+<%= render "sequences/workspace_thread_panel_strand_toolbar" %>
+<div class="workspace-thread-panel-split prompt-thread-panel-split">
+  <div
+    class="workspace-thread-panel-index-pane prompt-thread-index-pane"
+    data-workspace-thread-panel-target="indexColumn"
+    data-workspace-thread-index-resize-target="indexPane"
+  >
+    <div class="workspace-thread-panel-body prompt-thread-index-body">
+      <ol class="workspace-thread-panel-strand prompt-thread-index-strand" data-thread-strand-panel-target="indexList">
+        <% strand_steps.each_with_index do |row, row_index| %>
+          <%= render "sequences/workspace_thread_strand_step_row",
+                     row: row,
+                     row_index: row_index,
+                     strand_steps: strand_steps,
+                     strand_thread: panel_thread,
+                     editor_return_path: editor_return_path,
+                     show_view_in_menu: true,
+                     branch_child_threads_by_anchor: strand_branch_map,
+                     thread_index_embed_query: embed_query %>
+        <% end %>
+      </ol>
+      <div class="workspace-thread-panel-footer prompt-thread-index-footer">
+        <%= button_to "Add Sequence",
+                      thread_insert_sequence_project_sequence_path(@project, panel_thread),
+                      method: :post,
+                      params: {
+                        insert: "end",
+                        redirect_to: editor_return_path
+                      }.merge(scope_h).compact,
+                      form: { data: insert_sequence_form_data },
+                      class: "prompt-btn-secondary workspace-thread-add-tf w-full text-sm" %>
+      </div>
+    </div>
+  </div>
+
+  <button
+    type="button"
+    class="workspace-thread-panel-index-resize-handle prompt-thread-panel-index-resize-handle"
+    aria-label="Drag to resize thread index. Double-click to reset width."
+    tabindex="0"
+    data-workspace-thread-index-resize-target="handle"
+    data-action="
+      pointerdown->workspace-thread-index-resize#grab
+      dblclick->workspace-thread-index-resize#resetWidth
+      keydown->workspace-thread-index-resize#keyResize
+    "
+  ></button>
+
+  <div
+    class="workspace-thread-panel-editor-pane prompt-thread-editor-pane"
+    data-workspace-thread-panel-target="editorColumn"
+  >
+    <div
+      class="workspace-thread-panel-editor-stack prompt-thread-editor-stack"
+      role="region"
+      aria-label="Full thread editors"
+      data-thread-strand-panel-target="editorStack"
+    >
+      <% strand_steps.each_with_index do |row, idx| %>
+        <%= render "sequences/workspace_thread_strand_editor_child",
+                   row: row,
+                   row_index: idx,
+                   strand_steps: strand_steps,
+                   strand_step_number: idx + 1,
+                   strand_thread: panel_thread,
+                   editor_return_path: editor_return_path,
+                   embed_query: embed_query %>
+      <% end %>
+    </div>
+  </div>
+</div>

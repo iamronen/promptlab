@@ -290,6 +290,51 @@ class SequenceTaxonomyAssignmentsControllerTest < ActionDispatch::IntegrationTes
     assert TaxonomyAssignment.exists?(sequence_id: @sequence.id, taxonomy_id: perspective.id)
   end
 
+  test "update on process taxonomy archives previous value for bundle" do
+    bundle =
+      @project.sequences.create!(
+        kind: :bundle,
+        title: "B",
+        intent: "i",
+        position: 1,
+        steps_data: [],
+        is_term: false
+      )
+    process_taxonomy =
+      @project.taxonomies.create!(
+        name: "Stage",
+        cardinality: :one,
+        process_tracking: true,
+        applies_to_bundles: true,
+        position: 3
+      )
+    doing = process_taxonomy.taxonomy_terms.create!(label: "Doing", position: 1)
+    done = process_taxonomy.taxonomy_terms.create!(label: "Done", position: 2)
+
+    put project_sequence_taxonomy_assignments_path(@project, bundle),
+        params: {
+          assignments: [{ taxonomy_id: process_taxonomy.id, taxonomy_term_ids: [doing.id] }]
+        },
+        as: :json
+
+    assert_response :success
+
+    put project_sequence_taxonomy_assignments_path(@project, bundle),
+        params: {
+          assignments: [{ taxonomy_id: process_taxonomy.id, taxonomy_term_ids: [done.id] }]
+        },
+        as: :json
+
+    assert_response :success
+    assert_equal 1, TaxonomyAssignmentHistory.where(sequence_id: bundle.id, taxonomy_id: process_taxonomy.id).count
+
+    body = JSON.parse(response.body)
+    row = body["assignments"].find { |a| a["taxonomy_id"] == process_taxonomy.id }
+    assert_equal done.id, row["taxonomy_term_id"]
+    assert_equal 1, row["histories"].size
+    assert_equal doing.label, row["histories"].first["label_snapshot"]
+  end
+
   test "update on process taxonomy archives previous value" do
     @taxonomy_one.update!(process_tracking: true)
 
