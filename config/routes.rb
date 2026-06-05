@@ -30,6 +30,8 @@ Rails.application.routes.draw do
         post :thread_insert_sequence
         post :thread_fork_strand
         post :thread_duplicate_strand_child_sequence
+        post :thread_paste_sequence
+        post :thread_paste_bundle
         post :thread_unbundle_pipeline_sequence
         post :thread_dissolve_strand_bundle
         post :thread_merge_adjacent_strand_steps

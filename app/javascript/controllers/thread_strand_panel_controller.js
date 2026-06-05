@@ -24,6 +24,22 @@ import {
   disconnectThreadBranchStrandBridgeAlignment,
   syncThreadBranchStrandBridgeAlignment
 } from "thread_branch_indicator_alignment"
+import {
+  readClipboardPayloadDataset,
+  resolveSequenceClipboardPayload,
+  resolveBundleClipboardPayload,
+  copySequencePayloadToClipboard,
+  copyBundlePayloadToClipboard
+} from "sequence_clipboard"
+import {
+  applyInsertedBundlePayload,
+  applyInsertedSequencePayload,
+  CLIPBOARD_STORED_EVENT,
+  refreshAllClipboardPasteMenus,
+  refreshClipboardPasteMenus,
+  refreshClipboardPasteMenusSync,
+  submitClipboardPaste
+} from "clipboard_paste_actions"
 
 export default class extends Controller {
   static targets = ["indexList", "editorStack", "strandWorkspace"]
@@ -50,6 +66,8 @@ export default class extends Controller {
     this.boundDragOverEditor = this.onDragOverEditor.bind(this)
     this.boundDrop = this.onDrop.bind(this)
     document.addEventListener("click", this.boundDocClick)
+    this.boundClipboardStored = () => refreshAllClipboardPasteMenus(this.element)
+    document.addEventListener(CLIPBOARD_STORED_EVENT, this.boundClipboardStored)
     this.attachDragListeners()
 
     this.scrollStrandRowIntoViewIfNeeded()
@@ -65,6 +83,9 @@ export default class extends Controller {
 
   disconnect() {
     document.removeEventListener("click", this.boundDocClick)
+    if (this.boundClipboardStored) {
+      document.removeEventListener(CLIPBOARD_STORED_EVENT, this.boundClipboardStored)
+    }
     this.stopGripPointerTracking()
     this.detachDragListeners()
     clearThreadPanelIndexDrag(threadPanelRootFrom(this.element))
@@ -216,44 +237,36 @@ export default class extends Controller {
 
   /** @param {Record<string, unknown>} payload */
   applyInsertedSequence(payload) {
-    const seqPublicId = String(payload.sequence_public_id || "")
-    if (!seqPublicId) return
-
     if (payload.strand_shell_html && this.hasStrandWorkspaceTarget) {
       this.detachDragListeners()
       if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
         this.editorStackTarget.removeEventListener("turbo:frame-load", this.boundThreadBranchAlign)
       }
-      this.strandWorkspaceTarget.innerHTML = String(payload.strand_shell_html)
+    }
+    applyInsertedSequencePayload(this.element, payload)
+    if (payload.strand_shell_html && this.hasStrandWorkspaceTarget) {
       this.attachDragListeners()
       if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
         this.editorStackTarget.addEventListener("turbo:frame-load", this.boundThreadBranchAlign)
       }
-      syncThreadBranchStrandBridgeAlignment(this.element)
-    } else if (
-      payload.index_row_html &&
-      payload.editor_child_html &&
-      this.hasIndexListTarget &&
-      this.hasEditorStackTarget
-    ) {
-      const idxTemplate = document.createElement("template")
-      idxTemplate.innerHTML = String(payload.index_row_html).trim()
-      const idxRow = idxTemplate.content.firstElementChild
-      const edTemplate = document.createElement("template")
-      edTemplate.innerHTML = String(payload.editor_child_html).trim()
-      const edChild = edTemplate.content.firstElementChild
-      if (!(idxRow instanceof HTMLElement) || !(edChild instanceof HTMLElement)) return
-
-      insertStrandStepDom(this.indexListTarget, idxRow, edChild, {
-        insertPosition: String(payload.insert_position || "end"),
-        anchorStepKey: payload.anchor_step_key ? String(payload.anchor_step_key) : null
-      })
-      syncThreadBranchStrandBridgeAlignment(this.element)
     }
+  }
 
-    requestAnimationFrame(() => {
-      this.revealAndFocusSequence(seqPublicId)
-    })
+  /** @param {Record<string, unknown>} payload */
+  applyInsertedBundle(payload) {
+    if (payload.strand_shell_html && this.hasStrandWorkspaceTarget) {
+      this.detachDragListeners()
+      if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
+        this.editorStackTarget.removeEventListener("turbo:frame-load", this.boundThreadBranchAlign)
+      }
+    }
+    applyInsertedBundlePayload(this.element, payload)
+    if (payload.strand_shell_html && this.hasStrandWorkspaceTarget) {
+      this.attachDragListeners()
+      if (this.hasEditorStackTarget && this.boundThreadBranchAlign) {
+        this.editorStackTarget.addEventListener("turbo:frame-load", this.boundThreadBranchAlign)
+      }
+    }
   }
 
   revealAndFocusBundleIfNeeded() {
@@ -368,6 +381,8 @@ export default class extends Controller {
     if (!menu) return
     menu.hidden = false
     if (handle) handle.setAttribute("aria-expanded", "true")
+    refreshClipboardPasteMenusSync(menu)
+    void refreshClipboardPasteMenus(menu)
   }
 
   toggleOrderSubmenu(event) {
@@ -467,6 +482,116 @@ export default class extends Controller {
     void navigator.clipboard.writeText(text)
   }
 
+  async copySequenceStructured(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    this.closeAllOrderMenus()
+
+    const stepKey = this.strandStepKeyFromAction(event)
+    if (!stepKey?.startsWith("s:")) return
+
+    const btn = event.currentTarget
+    const datasetPayload = readClipboardPayloadDataset(btn, "sequence")
+    const root = threadPanelRootFrom(this.element)
+    const frame = editorFrameForStrandStep(root, stepKey)
+    const innerId = sequenceInnerIdForEditorFrame(frame)
+
+    let editorInner =
+      (innerId ? document.getElementById(innerId) : null) ??
+      frame?.querySelector("[id^='thread_editor_sequence_inner_']")
+
+    if (!editorInner && frame?.src) {
+      await waitForTurboFrameEditorInner(frame, { innerId: innerId ?? undefined })
+      editorInner =
+        (innerId ? document.getElementById(innerId) : null) ??
+        frame?.querySelector("[id^='thread_editor_sequence_inner_']")
+    }
+
+    const payload =
+      resolveSequenceClipboardPayload({ editorRoot: editorInner, datasetRaw: datasetPayload }) ||
+      datasetPayload
+    if (!payload) return
+    await copySequencePayloadToClipboard(payload)
+    refreshAllClipboardPasteMenus(this.element)
+  }
+
+  async copyBundleStructured(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    this.closeAllOrderMenus()
+
+    const stepKey = this.strandStepKeyFromAction(event)
+    if (!stepKey?.startsWith("b:")) return
+
+    const btn = event.currentTarget
+    const datasetPayload = readClipboardPayloadDataset(btn, "bundle")
+    const root = threadPanelRootFrom(this.element)
+    const bundleFrame = editorFrameForStrandStep(root, stepKey)
+
+    let bundleMain = bundleFrame?.querySelector("main.sequence-editor--bundle")
+    if (!bundleMain && bundleFrame?.src) {
+      await waitForTurboFrameEditorInner(bundleFrame, { innerId: null, timeoutMs: 8000 })
+      bundleMain = bundleFrame?.querySelector("main.sequence-editor--bundle")
+    }
+
+    const payload =
+      resolveBundleClipboardPayload({ editorRoot: bundleMain, datasetRaw: datasetPayload }) ||
+      datasetPayload
+    if (!payload) return
+    await copyBundlePayloadToClipboard(payload)
+    refreshAllClipboardPasteMenus(this.element)
+  }
+
+  pasteSequenceBefore(event) {
+    void this.handleClipboardPaste(event, "sequence")
+  }
+
+  pasteSequenceAfter(event) {
+    void this.handleClipboardPaste(event, "sequence")
+  }
+
+  pasteSequenceReplace(event) {
+    void this.handleClipboardPaste(event, "sequence")
+  }
+
+  pasteBundleBefore(event) {
+    void this.handleClipboardPaste(event, "bundle")
+  }
+
+  pasteBundleAfter(event) {
+    void this.handleClipboardPaste(event, "bundle")
+  }
+
+  async handleClipboardPaste(event, kind) {
+    event.preventDefault()
+    event.stopPropagation()
+    this.closeAllOrderMenus()
+
+    const btn = event.currentTarget
+    const panelRoot = threadPanelRootFrom(this.element)
+    const pasteReplaceModal = this.pasteReplaceModalController()
+
+    try {
+      await submitClipboardPaste({
+        btn,
+        panelRoot,
+        pasteReplaceModal,
+        kind
+      })
+    } catch (_err) {
+      window.alert("Network error while pasting.")
+    }
+  }
+
+  pasteReplaceModalController() {
+    const shell = document.querySelector("[data-controller~='sequence-paste-replace-modal']")
+    if (!shell) return null
+    return this.application.getControllerForElementAndIdentifier(
+      shell,
+      "sequence-paste-replace-modal"
+    )
+  }
+
   moveUp(event) {
     event.stopPropagation()
     this.closeAllOrderMenus()
@@ -511,6 +636,12 @@ export default class extends Controller {
 
   findStrandRowFromButton(event) {
     return event.currentTarget.closest(".workspace-thread-strand-row")
+  }
+
+  strandStepKeyFromAction(event) {
+    const menu = event.currentTarget.closest(".workspace-thread-tf-order-menu")
+    if (menu?.dataset.strandStep) return menu.dataset.strandStep
+    return this.findStrandRowFromButton(event)?.dataset.strandStep ?? null
   }
 
   noteGripPress(event) {

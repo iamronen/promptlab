@@ -7,6 +7,7 @@
     "test:thread-workspace-reconcile": "node test/javascript/thread_workspace_reconcile_contract_test.mjs",
     "test:thread-workspace-fabric-sync": "node test/javascript/thread_workspace_fabric_sync_contract_test.mjs",
     "test:sequence-copy-text": "node test/javascript/sequence_copy_text_contract_test.mjs",
+    "test:sequence-clipboard": "node test/javascript/sequence_clipboard_contract_test.mjs",
     "test:thread-workspace-storage-layout": "node test/javascript/thread_workspace_storage_layout_test.mjs"
   },
   "dependencies": {

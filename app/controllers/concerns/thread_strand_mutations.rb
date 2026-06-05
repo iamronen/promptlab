@@ -187,6 +187,48 @@ module ThreadStrandMutations
     end
   end
 
+  def thread_paste_sequence
+    strand_was_empty = @sequence.strand_step_pairs.empty?
+    parsed = SequenceClipboardPayload.parse_payload_param(params[:payload])
+    result = SequenceClipboard::PasteSequence.new(
+      project: @project,
+      thread: @sequence,
+      payload: parsed[:payload],
+      insert: params[:insert],
+      relative_kind: params[:relative_kind],
+      relative_to_id: params[:relative_to_id],
+      target_sequence_id: params[:target_sequence_id],
+      confirmed: params[:confirmed]
+    ).call
+
+    respond_to_paste_sequence_result(result, strand_was_empty: strand_was_empty)
+  rescue SequenceClipboardPayload::ParseError => e
+    respond_to_paste_failure(e.message)
+  rescue SequenceClipboard::ConfirmationRequired
+    render json: { confirmation_required: true }, status: :unprocessable_entity
+  rescue ActiveRecord::RecordInvalid => e
+    respond_to_paste_failure(e.record.errors.full_messages.to_sentence.presence || "Could not paste sequence.")
+  end
+
+  def thread_paste_bundle
+    strand_was_empty = @sequence.strand_step_pairs.empty?
+    parsed = SequenceClipboardPayload.parse_payload_param(params[:payload])
+    result = SequenceClipboard::PasteBundle.new(
+      project: @project,
+      thread: @sequence,
+      payload: parsed[:payload],
+      insert: params[:insert],
+      relative_kind: params[:relative_kind],
+      relative_to_id: params[:relative_to_id]
+    ).call
+
+    respond_to_paste_bundle_result(result, strand_was_empty: strand_was_empty)
+  rescue SequenceClipboardPayload::ParseError => e
+    respond_to_paste_failure(e.message)
+  rescue ActiveRecord::RecordInvalid => e
+    respond_to_paste_failure(e.record.errors.full_messages.to_sentence.presence || "Could not paste bundle.")
+  end
+
   def thread_fork_strand
     thread_title = TextInputSanitizer.trim_trailing(params[:thread_title])
     if thread_title.blank?
@@ -1202,6 +1244,210 @@ module ThreadStrandMutations
     return nil if pub.blank?
 
     "#{kind_prefix}:#{pub}"
+  end
+
+  def respond_to_paste_failure(message)
+    if workspace_autosave_request?
+      render json: { error: message }, status: :unprocessable_entity
+    else
+      redirect_to thread_redirect_url, alert: message
+    end
+  end
+
+  def respond_to_paste_sequence_result(result, strand_was_empty: false)
+    seq = result.sequence
+    if workspace_autosave_request?
+      if result.insert == "replace"
+        render json: thread_paste_sequence_replace_autosave_json(seq), status: :ok
+      else
+        render json: thread_paste_sequence_insert_autosave_json(seq, insert: result.insert,
+                                                                strand_was_empty: strand_was_empty),
+               status: :created
+      end
+    elsif result.insert == "replace"
+      redirect_to thread_redirect_url(focus_transformation_id: seq.public_id), notice: "Sequence replaced."
+    else
+      redirect_to thread_redirect_url(focus_transformation_id: seq.public_id), notice: "Sequence pasted."
+    end
+  end
+
+  def respond_to_paste_bundle_result(result, strand_was_empty: false)
+    bundle = result.bundle
+    if workspace_autosave_request?
+      render json: thread_paste_bundle_insert_autosave_json(bundle, insert: result.insert,
+                                                             strand_was_empty: strand_was_empty),
+             status: :created
+    else
+      redirect_to thread_redirect_url(focus_bundle_id: bundle.public_id), notice: "Bundle pasted."
+    end
+  end
+
+  def thread_paste_sequence_insert_autosave_json(new_seq, insert:, strand_was_empty: false)
+    ensure_thread_insert_render_context!
+    @sequence.reload
+    strand_steps = @sequence.ordered_steps
+    row_index = strand_steps.index { |row| row.sequence_id == new_seq.id }
+    row = strand_steps[row_index]
+    editor_return_path = thread_insert_editor_return_path
+    embed_query = workspace_editor_redirect_options.except(:focus_bundle_id, :focus_transformation_id)
+    scope_h = thread_insert_scope_hash
+    strand_branch_map = @sequence.branch_child_threads_by_anchor_generative_sequence_id
+
+    payload = {
+      sequence_public_id: new_seq.public_id,
+      step_key: row.step_key,
+      row_index: row_index,
+      insert_position: insert,
+      anchor_step_key: thread_insert_anchor_step_key(insert)
+    }
+
+    unless strand_was_empty
+      payload[:index_row_html] = render_to_string(
+        partial: "sequences/workspace_thread_strand_step_row",
+        formats: [:html],
+        locals: {
+          row: row,
+          row_index: row_index,
+          strand_steps: strand_steps,
+          strand_thread: @sequence,
+          editor_return_path: editor_return_path,
+          show_view_in_menu: true,
+          branch_child_threads_by_anchor: strand_branch_map,
+          thread_index_embed_query: embed_query
+        }
+      )
+      payload[:editor_child_html] = render_to_string(
+        partial: "sequences/workspace_thread_strand_editor_child",
+        formats: [:html],
+        locals: {
+          row: row,
+          row_index: row_index,
+          strand_steps: strand_steps,
+          strand_step_number: row_index + 1,
+          strand_thread: @sequence,
+          editor_return_path: editor_return_path,
+          embed_query: embed_query
+        }
+      )
+    end
+
+    if strand_was_empty
+      payload[:strand_shell_html] = render_to_string(
+        partial: "sequences/workspace_thread_panel_strand_shell",
+        formats: [:html],
+        locals: {
+          panel_thread: @sequence,
+          strand_steps: strand_steps,
+          embed_query: embed_query,
+          editor_return_path: editor_return_path,
+          selected_weave_thread_id: @selected_weave_thread_id,
+          workspace_thread_scope_hash: scope_h
+        }
+      )
+    end
+
+    payload
+  end
+
+  def thread_paste_sequence_replace_autosave_json(target_seq)
+    ensure_thread_insert_render_context!
+    @sequence.reload
+    strand_steps = @sequence.ordered_steps
+    row = strand_steps.find { |r| r.sequence_id == target_seq.id }
+    row_index = strand_steps.index(row)
+    editor_return_path = thread_insert_editor_return_path
+    embed_query = workspace_editor_redirect_options.except(:focus_bundle_id, :focus_transformation_id)
+
+    payload = {
+      replace: true,
+      sequence_public_id: target_seq.public_id,
+      step_key: row&.step_key
+    }
+
+    if row
+      payload[:editor_child_html] = render_to_string(
+        partial: "sequences/workspace_thread_strand_editor_child",
+        formats: [:html],
+        locals: {
+          row: row,
+          row_index: row_index,
+          strand_steps: strand_steps,
+          strand_step_number: row_index + 1,
+          strand_thread: @sequence,
+          editor_return_path: editor_return_path,
+          embed_query: embed_query
+        }
+      )
+    end
+
+    payload
+  end
+
+  def thread_paste_bundle_insert_autosave_json(new_bundle, insert:, strand_was_empty: false)
+    ensure_thread_insert_render_context!
+    @sequence.reload
+    strand_steps = @sequence.ordered_steps
+    row_index = strand_steps.index { |row| row.bundle_id == new_bundle.id }
+    row = strand_steps[row_index]
+    editor_return_path = thread_insert_editor_return_path
+    embed_query = workspace_editor_redirect_options.except(:focus_bundle_id, :focus_transformation_id)
+    scope_h = thread_insert_scope_hash
+    strand_branch_map = @sequence.branch_child_threads_by_anchor_generative_sequence_id
+
+    payload = {
+      bundle_public_id: new_bundle.public_id,
+      step_key: row.step_key,
+      row_index: row_index,
+      insert_position: insert,
+      anchor_step_key: thread_insert_anchor_step_key(insert)
+    }
+
+    unless strand_was_empty
+      payload[:index_row_html] = render_to_string(
+        partial: "sequences/workspace_thread_strand_step_row",
+        formats: [:html],
+        locals: {
+          row: row,
+          row_index: row_index,
+          strand_steps: strand_steps,
+          strand_thread: @sequence,
+          editor_return_path: editor_return_path,
+          show_view_in_menu: true,
+          branch_child_threads_by_anchor: strand_branch_map,
+          thread_index_embed_query: embed_query
+        }
+      )
+      payload[:editor_child_html] = render_to_string(
+        partial: "sequences/workspace_thread_strand_editor_child",
+        formats: [:html],
+        locals: {
+          row: row,
+          row_index: row_index,
+          strand_steps: strand_steps,
+          strand_step_number: row_index + 1,
+          strand_thread: @sequence,
+          editor_return_path: editor_return_path,
+          embed_query: embed_query
+        }
+      )
+    end
+
+    if strand_was_empty
+      payload[:strand_shell_html] = render_to_string(
+        partial: "sequences/workspace_thread_panel_strand_shell",
+        formats: [:html],
+        locals: {
+          panel_thread: @sequence,
+          strand_steps: strand_steps,
+          embed_query: embed_query,
+          editor_return_path: editor_return_path,
+          selected_weave_thread_id: @selected_weave_thread_id,
+          workspace_thread_scope_hash: scope_h
+        }
+      )
+    end
+
+    payload
   end
 
   # Accepts strand_step_tokens[] as "b:public_id" / "s:public_id", or strand_steps as JSON pairs, or legacy bundle_ids.

@@ -1,0 +1,43 @@
+<dialog
+  class="bundle-edit-dialog"
+  data-sequence-paste-replace-modal-target="dialog"
+  data-action="click->sequence-paste-replace-modal#backdropClick"
+  aria-labelledby="sequence-paste-replace-modal-heading"
+>
+  <div class="bundle-edit-dialog-panel bundle-edit-dialog-panel--project-settings-modal">
+    <button
+      type="button"
+      class="bundle-edit-dialog-close"
+      aria-label="Close"
+      data-action="click->sequence-paste-replace-modal#close"
+    >
+      ×
+    </button>
+    <div class="project-settings-modal-frame">
+      <div class="project-settings-modal-body">
+        <h2 id="sequence-paste-replace-modal-heading" class="m-0 text-xl font-extrabold tracking-tight text-prompt-heading">
+          Replace sequence?
+        </h2>
+        <p class="mt-3 text-sm text-prompt-muted">
+          Pasting will replace this sequence’s title, intent, and steps. This cannot be undone.
+        </p>
+        <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            data-action="click->sequence-paste-replace-modal#close"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            data-action="click->sequence-paste-replace-modal#confirm"
+          >
+            Paste
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>

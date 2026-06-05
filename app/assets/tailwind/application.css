@@ -3096,6 +3096,8 @@
   .workspace-thread-panel-title-submenu[hidden],
   .workspace-thread-branch-menu-panel[hidden],
   .workspace-thread-tf-order-menu[hidden],
+  .workspace-thread-tf-order-menu-group[hidden],
+  .clipboard-paste-menu-group[hidden],
   .workspace-thread-tf-order-submenu[hidden],
   .workspace-thread-tf-menu[hidden] {
     display: none !important;

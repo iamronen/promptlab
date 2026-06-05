@@ -84,6 +84,27 @@
       >
         Copy as text
       </button>
+      <% if anchor_sequence %>
+        <button
+          type="button"
+          role="menuitem"
+          data-action="sequence-editor#copyPipelineChildStructured"
+          data-clipboard-payload="<%= json_escape(SequenceClipboardPayload.export_sequence(anchor_sequence).to_json) %>"
+        >
+          Copy Sequence
+        </button>
+      <% end %>
+      <% if strand_thread.present? && attach_bundle_id.present? %>
+        <% bundle_public_id = attach_bundle_id.to_s %>
+        <%= render "sequences/clipboard_paste_menu_items",
+                   strand_thread: strand_thread,
+                   editor_return_path: attach_editor_return_path,
+                   paste_anchor_kind: "bundle",
+                   paste_anchor_public_id: bundle_public_id,
+                   replace_sequence_public_id: anchor_sequence&.public_id,
+                   show_replace: true,
+                   menu_controller: "sequence-editor" %>
+      <% end %>
       <button type="button" role="menuitem" data-action="sequence-editor#deleteStep">Delete</button>
     </div>
   </div>

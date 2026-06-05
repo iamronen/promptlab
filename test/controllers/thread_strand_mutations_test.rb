@@ -1798,4 +1798,247 @@ class ThreadStrandMutationsTest < ActionDispatch::IntegrationTest
     assert_equal @genesis.id, ThreadNode.find_by(child_thread_id: mid.id).parent_thread_id
   end
 
+  test "thread_paste_sequence inserts before anchor on strand" do
+    solo = @project.sequences.create!(
+      kind: :sequence,
+      title: "Solo",
+      intent: "solo intent",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "solo step" }],
+      is_term: false
+    )
+    source = @project.sequences.create!(
+      kind: :sequence,
+      title: "Source",
+      intent: "source intent",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "copied step" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => solo.id }])
+
+    payload = SequenceClipboardPayload.format_sequence(source)
+    dest = open_project_path(@project)
+
+    assert_difference -> { @project.sequences.generative_sequences.count }, +1 do
+      post thread_paste_sequence_project_sequence_path(@project, @genesis),
+           params: {
+             autosave: "1",
+             payload: payload,
+             insert: "before",
+             relative_kind: "sequence",
+             relative_to_id: solo.public_id,
+             redirect_to: dest,
+             weave_thread: @genesis.public_id
+           },
+           headers: { "Accept" => "application/json" }
+    end
+
+    assert_response :created
+    pairs = @genesis.reload.strand_step_pairs
+    assert_equal :sequence, pairs[0][0]
+    pasted = @project.sequences.generative_sequences.find(pairs[0][1])
+    assert_equal "Source", pasted.title
+    assert_equal "copied step", pasted.steps_data.first["content"]
+    assert_equal solo.id, pairs[1][1]
+  end
+
+  test "thread_paste_sequence replace empty target without confirmation" do
+    target = @project.sequences.create!(
+      kind: :sequence,
+      title: Sequence::DEFAULT_TITLE,
+      intent: Sequence::DEFAULT_INTENT,
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "" }],
+      is_term: false
+    )
+    source = @project.sequences.create!(
+      kind: :sequence,
+      title: "Replacement",
+      intent: "new intent",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "new step" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => target.id }])
+
+    payload = SequenceClipboardPayload.format_sequence(source)
+
+    assert_no_difference -> { @project.sequences.generative_sequences.count } do
+      post thread_paste_sequence_project_sequence_path(@project, @genesis),
+           params: {
+             autosave: "1",
+             payload: payload,
+             insert: "replace",
+             target_sequence_id: target.public_id,
+             redirect_to: open_project_path(@project),
+             weave_thread: @genesis.public_id
+           },
+           headers: { "Accept" => "application/json" }
+    end
+
+    assert_response :ok
+    target.reload
+    assert_equal "Replacement", target.title
+    assert_equal "new step", target.steps_data.first["content"]
+  end
+
+  test "thread_paste_sequence replace non-empty target requires confirmation" do
+    target = @project.sequences.create!(
+      kind: :sequence,
+      title: "Existing",
+      intent: "keep?",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "existing step" }],
+      is_term: false
+    )
+    source = @project.sequences.create!(
+      kind: :sequence,
+      title: "Replacement",
+      intent: "new intent",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "new step" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => target.id }])
+    payload = SequenceClipboardPayload.format_sequence(source)
+
+    post thread_paste_sequence_project_sequence_path(@project, @genesis),
+         params: {
+           autosave: "1",
+           payload: payload,
+           insert: "replace",
+           target_sequence_id: target.public_id,
+           redirect_to: open_project_path(@project),
+           weave_thread: @genesis.public_id
+         },
+         headers: { "Accept" => "application/json" }
+
+    assert_response :unprocessable_entity
+    assert response.parsed_body["confirmation_required"]
+
+    post thread_paste_sequence_project_sequence_path(@project, @genesis),
+         params: {
+           autosave: "1",
+           payload: payload,
+           insert: "replace",
+           target_sequence_id: target.public_id,
+           confirmed: "1",
+           redirect_to: open_project_path(@project),
+           weave_thread: @genesis.public_id
+         },
+         headers: { "Accept" => "application/json" }
+
+    assert_response :ok
+    target.reload
+    assert_equal "Replacement", target.title
+  end
+
+  test "thread_paste_bundle inserts after anchor with deep-copied children" do
+    child_a = @project.sequences.create!(
+      kind: :sequence,
+      title: "Pipe A",
+      intent: "a",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "A1" }],
+      is_term: false
+    )
+    child_b = @project.sequences.create!(
+      kind: :sequence,
+      title: "Pipe B",
+      intent: "b",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "B1" }],
+      is_term: false
+    )
+    source_bundle = @project.sequences.create!(
+      kind: :bundle,
+      title: Sequence::BUNDLE_DEFAULT_TITLE,
+      intent: "x",
+      position: @project.sequences.bundles.maximum(:position).to_i + 1,
+      steps_data: [{ "sequence_id" => child_a.id }, { "sequence_id" => child_b.id }],
+      is_term: false
+    )
+    source_bundle.update!(title: "Copied bundle")
+    solo = @project.sequences.create!(
+      kind: :sequence,
+      title: "Anchor",
+      intent: "a",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "anchor" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "sequence_id" => solo.id }])
+
+    payload = SequenceClipboardPayload.format_bundle(source_bundle.reload)
+
+    assert_difference -> { @project.sequences.bundles.count }, +1 do
+      assert_difference -> { @project.sequences.generative_sequences.count }, +2 do
+        post thread_paste_bundle_project_sequence_path(@project, @genesis),
+             params: {
+               autosave: "1",
+               payload: payload,
+               insert: "after",
+               relative_kind: "sequence",
+               relative_to_id: solo.public_id,
+               redirect_to: open_project_path(@project),
+               weave_thread: @genesis.public_id
+             },
+             headers: { "Accept" => "application/json" }
+      end
+    end
+
+    assert_response :created
+    pairs = @genesis.reload.strand_step_pairs
+    assert_equal :sequence, pairs[0][0]
+    assert_equal :bundle, pairs[1][0]
+    pasted_bundle = @project.sequences.bundles.find(pairs[1][1])
+    assert_equal "Copied bundle", pasted_bundle.title
+    child_titles = pasted_bundle.pipeline_generative_children_ordered.map(&:title)
+    assert_equal ["Pipe A", "Pipe B"], child_titles
+    assert_not_includes pasted_bundle.pipeline_generative_sequence_ids, child_a.id
+  end
+
+  test "thread_paste_sequence works across projects via self-contained payload" do
+    other = Project.create!(name: "Other project", user: users(:alice))
+    other_genesis = other.genesis_thread
+    source = @project.sequences.create!(
+      kind: :sequence,
+      title: "Cross project",
+      intent: "intent",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "cross" }],
+      is_term: false
+    )
+    anchor = other.sequences.create!(
+      kind: :sequence,
+      title: "Anchor",
+      intent: "a",
+      position: other.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "x" }],
+      is_term: false
+    )
+    other_genesis.update!(steps_data: [{ "sequence_id" => anchor.id }])
+    payload = SequenceClipboardPayload.format_sequence(source)
+
+    assert_difference -> { other.sequences.generative_sequences.count }, +1 do
+      post thread_paste_sequence_project_sequence_path(other, other_genesis),
+           params: {
+             autosave: "1",
+             payload: payload,
+             insert: "before",
+             relative_kind: "sequence",
+             relative_to_id: anchor.public_id,
+             redirect_to: open_project_path(other),
+             weave_thread: other_genesis.public_id
+           },
+           headers: { "Accept" => "application/json" }
+    end
+
+    assert_response :created
+    pasted = other.sequences.generative_sequences.order(:id).last
+    assert_equal "Cross project", pasted.title
+    assert_equal "cross", pasted.steps_data.first["content"]
+  end
+
 end

@@ -242,6 +242,23 @@
         >
           Copy as text
         </button>
+        <% if copy_bundle %>
+          <button
+            type="button"
+            role="menuitem"
+            class="workspace-thread-tf-order-menu-item"
+            data-action="thread-strand-panel#copyBundleStructured"
+            data-clipboard-payload="<%= json_escape(SequenceClipboardPayload.export_bundle(copy_bundle).to_json) %>"
+          >
+            Copy Bundle
+          </button>
+        <% end %>
+        <%= render "sequences/clipboard_paste_menu_items",
+                   strand_thread: strand_thread,
+                   editor_return_path: editor_return_path,
+                   paste_anchor_kind: "bundle",
+                   paste_anchor_public_id: ref_public_id,
+                   show_replace: false %>
         <%= button_to "Unbundle",
                       thread_dissolve_strand_bundle_project_sequence_path(@project, strand_thread),
                       method: :post,
@@ -277,6 +294,24 @@
         >
           Copy as text
         </button>
+        <% if copy_sequence %>
+          <button
+            type="button"
+            role="menuitem"
+            class="workspace-thread-tf-order-menu-item"
+            data-action="thread-strand-panel#copySequenceStructured"
+            data-clipboard-payload="<%= json_escape(SequenceClipboardPayload.export_sequence(copy_sequence).to_json) %>"
+          >
+            Copy Sequence
+          </button>
+        <% end %>
+        <%= render "sequences/clipboard_paste_menu_items",
+                   strand_thread: strand_thread,
+                   editor_return_path: editor_return_path,
+                   paste_anchor_kind: "sequence",
+                   paste_anchor_public_id: ref_public_id,
+                   replace_sequence_public_id: ref_public_id,
+                   show_replace: true %>
         <%= button_to "Duplicate",
                       thread_duplicate_strand_child_sequence_project_sequence_path(@project, strand_thread),
                       method: :post,

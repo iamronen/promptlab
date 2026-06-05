@@ -10,6 +10,19 @@ import {
   isCopyTextBlank,
   parseCopyTextDataset
 } from "sequence_copy_text"
+import {
+  readClipboardPayloadDataset,
+  resolveSequenceClipboardPayload,
+  copySequencePayloadToClipboard
+} from "sequence_clipboard"
+import {
+  CLIPBOARD_STORED_EVENT,
+  refreshAllClipboardPasteMenus,
+  refreshClipboardPasteMenus,
+  refreshClipboardPasteMenusSync,
+  submitClipboardPaste
+} from "clipboard_paste_actions"
+import { threadPanelRootFrom } from "thread_panel_index_drag"
 import { trimStepEditorHtml } from "sequence_step_content"
 import { trimTrailingWhitespaceInPlace } from "text_input_sanitizer"
 
@@ -66,6 +79,8 @@ export default class extends Controller {
     this.boundStepMouseUp = this.onStepMouseUp.bind(this)
     this.boundOutsideClick = this.handleOutsideClick.bind(this)
     document.addEventListener("click", this.boundOutsideClick)
+    this.boundClipboardStored = () => refreshAllClipboardPasteMenus(this.element)
+    document.addEventListener(CLIPBOARD_STORED_EVENT, this.boundClipboardStored)
 
     this.autosaveInFlight = false
     this.autosaveQueued = false
@@ -189,6 +204,9 @@ export default class extends Controller {
     }
     if (this.boundIntentInputAutosize) {
       this.element.removeEventListener("input", this.boundIntentInputAutosize)
+    }
+    if (this.boundClipboardStored) {
+      document.removeEventListener(CLIPBOARD_STORED_EVENT, this.boundClipboardStored)
     }
   }
 
@@ -457,6 +475,8 @@ export default class extends Controller {
     if (wasOpen) return
     menu.hidden = false
     button.setAttribute("aria-expanded", "true")
+    refreshClipboardPasteMenusSync(menu)
+    void refreshClipboardPasteMenus(menu)
   }
 
   showThreadEmbedStepHandleMenu(button) {
@@ -467,6 +487,33 @@ export default class extends Controller {
     this.closeAllMenus()
     menu.hidden = false
     button?.setAttribute("aria-expanded", "true")
+    refreshClipboardPasteMenusSync(menu)
+    void refreshClipboardPasteMenus(menu)
+  }
+
+  toggleOrderSubmenu(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    const btn = event.currentTarget
+    const group = btn.closest(".workspace-thread-tf-order-menu-group")
+    const sid = btn.dataset.submenuId
+    const menuScope =
+      btn.closest(".workspace-thread-tf-order-submenu") ||
+      btn.closest(".workspace-thread-tf-order-menu") ||
+      btn.closest(".step-menu--thread-handle")
+    const sub = group?.querySelector(`.workspace-thread-tf-order-submenu[data-submenu-id="${sid}"]`)
+    if (!sub || !menuScope) return
+    const willOpen = sub.hidden
+    menuScope.querySelectorAll(".workspace-thread-tf-order-submenu").forEach((el) => {
+      el.hidden = true
+    })
+    menuScope.querySelectorAll(".workspace-thread-tf-order-menu-item--parent").forEach((el) => {
+      el.setAttribute("aria-expanded", "false")
+    })
+    if (willOpen) {
+      sub.hidden = false
+      btn.setAttribute("aria-expanded", "true")
+    }
   }
 
   copyPipelineChildAsText(event) {
@@ -483,6 +530,75 @@ export default class extends Controller {
 
     if (isCopyTextBlank(text)) return
     void navigator.clipboard.writeText(text)
+  }
+
+  copyPipelineChildStructured(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    this.closeAllMenus()
+
+    const pipelineRow = event.currentTarget.closest('[data-editor-kind="bundle_pipeline_slot"]')
+    const datasetPayload = readClipboardPayloadDataset(event.currentTarget, "sequence")
+    const payload =
+      resolveSequenceClipboardPayload({
+        editorRoot: pipelineRow,
+        datasetRaw: datasetPayload
+      }) || datasetPayload
+    if (!payload) return
+    void copySequencePayloadToClipboard(payload).then(() => {
+      const panelRoot = threadPanelRootFrom(this.element)
+      if (panelRoot) refreshAllClipboardPasteMenus(panelRoot)
+    })
+  }
+
+  pasteSequenceBefore(event) {
+    void this.handleClipboardPaste(event, "sequence")
+  }
+
+  pasteSequenceAfter(event) {
+    void this.handleClipboardPaste(event, "sequence")
+  }
+
+  pasteSequenceReplace(event) {
+    void this.handleClipboardPaste(event, "sequence")
+  }
+
+  pasteBundleBefore(event) {
+    void this.handleClipboardPaste(event, "bundle")
+  }
+
+  pasteBundleAfter(event) {
+    void this.handleClipboardPaste(event, "bundle")
+  }
+
+  async handleClipboardPaste(event, kind) {
+    event.preventDefault()
+    event.stopPropagation()
+    this.closeAllMenus()
+
+    const btn = event.currentTarget
+    const panelRoot = threadPanelRootFrom(this.element)
+    const pasteReplaceModal = this.pasteReplaceModalController()
+
+    try {
+      await submitClipboardPaste({
+        btn,
+        panelRoot,
+        pasteReplaceModal,
+        kind
+      })
+    } catch (_err) {
+      window.alert("Network error while pasting.")
+    }
+  }
+
+  pasteReplaceModalController() {
+    const shell = document.querySelector("[data-controller~='sequence-paste-replace-modal']")
+    if (!shell) return null
+    return this.application.getControllerForElementAndIdentifier(
+      shell,
+      "sequence-paste-replace-modal"
+    )
   }
 
   unbundlePipelineChild(event) {

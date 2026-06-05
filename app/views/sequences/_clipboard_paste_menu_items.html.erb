@@ -1,0 +1,133 @@
+<%# locals: strand_thread:, editor_return_path:, paste_anchor_kind:, paste_anchor_public_id:, replace_sequence_public_id: (optional), show_replace: (default false), menu_controller: "thread-strand-panel" %>
+<% strand_thread = local_assigns.fetch(:strand_thread) %>
+<% paste_anchor_kind = local_assigns.fetch(:paste_anchor_kind) %>
+<% paste_anchor_public_id = local_assigns.fetch(:paste_anchor_public_id) %>
+<% show_replace = local_assigns.fetch(:show_replace, false) %>
+<% menu_controller = local_assigns.fetch(:menu_controller, "thread-strand-panel") %>
+<% replace_sequence_public_id = local_assigns[:replace_sequence_public_id] %>
+<% scope = workspace_thread_scope_params.compact %>
+<div
+  class="workspace-thread-tf-order-menu-group clipboard-paste-menu-group clipboard-paste-menu-group--sequence"
+  hidden
+  data-clipboard-paste-group="sequence"
+>
+  <button
+    type="button"
+    role="menuitem"
+    class="workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--parent"
+    aria-haspopup="true"
+    aria-expanded="false"
+    data-action="<%= menu_controller %>#toggleOrderSubmenu"
+    data-submenu-id="paste-sequence"
+  >
+    Paste Sequence
+    <span class="workspace-thread-tf-order-chevron" aria-hidden="true">›</span>
+  </button>
+  <div
+    class="workspace-thread-tf-order-submenu prompt-thread-index-order-submenu"
+    role="menu"
+    hidden
+    data-submenu-id="paste-sequence"
+  >
+    <button
+      type="button"
+      role="menuitem"
+      class="workspace-thread-tf-order-menu-item"
+      data-action="<%= menu_controller %>#pasteSequenceBefore"
+      data-paste-url="<%= thread_paste_sequence_project_sequence_path(@project, strand_thread) %>"
+      data-paste-insert="before"
+      data-paste-anchor-kind="<%= paste_anchor_kind %>"
+      data-paste-anchor-id="<%= paste_anchor_public_id %>"
+      data-paste-replace-id="<%= replace_sequence_public_id %>"
+      data-paste-redirect-to="<%= editor_return_path %>"
+      data-paste-scope="<%= scope.to_json %>"
+    >
+      Before
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="workspace-thread-tf-order-menu-item"
+      data-action="<%= menu_controller %>#pasteSequenceAfter"
+      data-paste-url="<%= thread_paste_sequence_project_sequence_path(@project, strand_thread) %>"
+      data-paste-insert="after"
+      data-paste-anchor-kind="<%= paste_anchor_kind %>"
+      data-paste-anchor-id="<%= paste_anchor_public_id %>"
+      data-paste-replace-id="<%= replace_sequence_public_id %>"
+      data-paste-redirect-to="<%= editor_return_path %>"
+      data-paste-scope="<%= scope.to_json %>"
+    >
+      After
+    </button>
+    <% if show_replace %>
+      <button
+        type="button"
+        role="menuitem"
+        class="workspace-thread-tf-order-menu-item"
+        data-action="<%= menu_controller %>#pasteSequenceReplace"
+        data-paste-url="<%= thread_paste_sequence_project_sequence_path(@project, strand_thread) %>"
+        data-paste-insert="replace"
+        data-paste-anchor-kind="<%= paste_anchor_kind %>"
+        data-paste-anchor-id="<%= paste_anchor_public_id %>"
+        data-paste-replace-id="<%= replace_sequence_public_id || paste_anchor_public_id %>"
+        data-paste-redirect-to="<%= editor_return_path %>"
+        data-paste-scope="<%= scope.to_json %>"
+      >
+        Replace
+      </button>
+    <% end %>
+  </div>
+</div>
+<div
+  class="workspace-thread-tf-order-menu-group clipboard-paste-menu-group clipboard-paste-menu-group--bundle"
+  hidden
+  data-clipboard-paste-group="bundle"
+>
+  <button
+    type="button"
+    role="menuitem"
+    class="workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--parent"
+    aria-haspopup="true"
+    aria-expanded="false"
+    data-action="<%= menu_controller %>#toggleOrderSubmenu"
+    data-submenu-id="paste-bundle"
+  >
+    Paste Bundle
+    <span class="workspace-thread-tf-order-chevron" aria-hidden="true">›</span>
+  </button>
+  <div
+    class="workspace-thread-tf-order-submenu prompt-thread-index-order-submenu"
+    role="menu"
+    hidden
+    data-submenu-id="paste-bundle"
+  >
+    <button
+      type="button"
+      role="menuitem"
+      class="workspace-thread-tf-order-menu-item"
+      data-action="<%= menu_controller %>#pasteBundleBefore"
+      data-paste-url="<%= thread_paste_bundle_project_sequence_path(@project, strand_thread) %>"
+      data-paste-insert="before"
+      data-paste-anchor-kind="<%= paste_anchor_kind %>"
+      data-paste-anchor-id="<%= paste_anchor_public_id %>"
+      data-paste-redirect-to="<%= editor_return_path %>"
+      data-paste-scope="<%= scope.to_json %>"
+    >
+      Before
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="workspace-thread-tf-order-menu-item"
+      data-action="<%= menu_controller %>#pasteBundleAfter"
+      data-paste-url="<%= thread_paste_bundle_project_sequence_path(@project, strand_thread) %>"
+      data-paste-insert="after"
+      data-paste-anchor-kind="<%= paste_anchor_kind %>"
+      data-paste-anchor-id="<%= paste_anchor_public_id %>"
+      data-paste-redirect-to="<%= editor_return_path %>"
+      data-paste-scope="<%= scope.to_json %>"
+    >
+      After
+    </button>
+  </div>
+</div>

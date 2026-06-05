@@ -593,7 +593,22 @@ class SequencesWorkspaceModesTest < ActionDispatch::IntegrationTest
     assert_select ".workspace-thread-bundle-pipeline-index[data-controller*='bundle-pipeline-index']"
     assert_select "li.workspace-thread-bundle-pipeline-item[data-pipeline-sequence-id='#{@seq.id}']"
     assert_select "button[data-action='thread-strand-panel#copyBundleAsText']", text: "Copy as text"
+    assert_select "button[data-action='thread-strand-panel#copyBundleStructured']", text: "Copy Bundle"
+    assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='sequence'][hidden]"
+    assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='bundle'][hidden]"
     assert_select ".prompt-thread-index-drag-handle[data-action*='mousedown->thread-strand-panel#noteGripPress']"
+  end
+
+  test "strand sequence row menu includes structured copy and hidden paste groups" do
+    genesis = @project.genesis_thread
+    genesis.update!(steps_data: [{ "sequence_id" => @seq.id }])
+
+    get edit_project_sequence_path(@project, @seq, weave_thread: genesis.public_id)
+    assert_response :success
+    assert_select "button[data-action='thread-strand-panel#copySequenceStructured']", text: "Copy Sequence"
+    assert_select "button[data-action='thread-strand-panel#pasteSequenceReplace']", text: "Replace"
+    assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='sequence'][hidden]"
+    assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='bundle'][hidden]"
   end
 
   test "inline thread bundle frame returns matching turbo frame id" do
@@ -659,6 +674,8 @@ class SequencesWorkspaceModesTest < ActionDispatch::IntegrationTest
     assert_select ".thread-embed-sequence-step-drag-handle[data-action*='mousedown->sequence-editor#armDrag']"
     assert_select ".nested-sequence-editor .step-order-rail--thread-handle.prompt-thread-step-handle-rail"
     assert_select "button[data-action='sequence-editor#copyPipelineChildAsText']", text: "Copy as text"
+    assert_select "button[data-action='sequence-editor#copyPipelineChildStructured']", text: "Copy Sequence"
+    assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='sequence'][hidden]"
   end
 
   test "inline thread sequence frame returns matching turbo frame id" do

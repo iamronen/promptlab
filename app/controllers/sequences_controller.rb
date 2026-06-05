@@ -15,6 +15,8 @@ class SequencesController < ApplicationController
                   thread_insert_sequence
                   thread_fork_strand
                   thread_duplicate_strand_child_sequence
+                  thread_paste_sequence
+                  thread_paste_bundle
                   thread_unbundle_pipeline_sequence
                   thread_dissolve_strand_bundle
                   thread_merge_adjacent_strand_steps
