@@ -1,0 +1,31 @@
+<%# locals: thread_panel_editor_embed, nested_step_card (optional bool), suppress_step_rail (optional bool) %>
+<% nested_step_card = local_assigns.fetch(:nested_step_card, false) %>
+<% thread_panel_editor_embed = local_assigns.fetch(:thread_panel_editor_embed, true) %>
+<% suppress_step_rail = local_assigns.fetch(:suppress_step_rail, false) %>
+<% step_card_classes = ["step-card", "add-step-affordance-card"] %>
+<% step_card_classes << "bundle-nested-step-card" if nested_step_card %>
+<% step_card_classes << "step-card--thread-embed-steps" if thread_panel_editor_embed %>
+<% step_card_classes << "prompt-thread-step-card" if thread_panel_editor_embed %>
+<div
+  class="step-row step-row--add-step-affordance<%= " prompt-thread-step-row" if thread_panel_editor_embed %>"
+  data-editor-kind="add_step_affordance"
+  data-sequence-editor-add-step-affordance
+  draggable="false"
+>
+  <% unless suppress_step_rail %>
+    <div
+      class="step-order-rail step-order-rail--thread-handle prompt-thread-step-handle-rail step-order-rail--add-step-spacer"
+      aria-hidden="true"
+    ></div>
+  <% end %>
+  <article class="<%= step_card_classes.join(" ") %>">
+    <div class="step-number-area add-step-affordance-number-spacer" aria-hidden="true"></div>
+    <button
+      type="button"
+      class="add-step-affordance step-content-area"
+      data-action="sequence-editor#addStep"
+    >
+      Add Step
+    </button>
+  </article>
+</div>

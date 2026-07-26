@@ -12,7 +12,7 @@ module SequencePublicIdLookup
   end
 
   def sequence_scope_cache_key(scope)
-    scope.klass.name
+    scope.all.to_sql
   end
 
   def memo_sequence_key(scope, public_id)
@@ -27,13 +27,18 @@ module SequencePublicIdLookup
     if sequence_public_id_memo.key?(key)
       record = sequence_public_id_memo[key]
       return nil if record.nil? || record.destroyed?
+      return record if record_in_scope?(scope, record)
 
-      return record
+      sequence_public_id_memo.delete(key)
     end
 
     record = scope.find_by(public_id: pid)
     sequence_public_id_memo[key] = record
     record
+  end
+
+  def record_in_scope?(scope, record)
+    scope.where(id: record.id).exists?
   end
 
   def find_project_sequence_by_public_id!(scope, public_id)

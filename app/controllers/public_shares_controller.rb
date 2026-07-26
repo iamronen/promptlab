@@ -10,10 +10,18 @@ class PublicSharesController < ApplicationController
   before_action :set_initial_thread
 
   def show
-    @reader_payload = reader_payload(@thread, initial_thread: @initial_thread)
+    @reader_payload = reader_payload(
+      @thread,
+      initial_thread: @initial_thread,
+      reader_layout: reader_layout_from_params
+    )
   end
 
   private
+
+  def reader_layout_from_params
+    params[:layout].to_s.strip == "acc" ? "accordion" : "expanded"
+  end
 
   def set_shared_thread
     @thread = Sequence.threads.with_share_enabled.find_by!(public_id: params[:id].to_s.strip)

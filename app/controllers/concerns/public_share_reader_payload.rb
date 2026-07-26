@@ -9,12 +9,15 @@ module PublicShareReaderPayload
 
   private
 
-  def reader_payload(share_root, initial_thread:)
+  def reader_payload(share_root, initial_thread:, reader_layout: "expanded")
+    layout = reader_layout.to_s == "accordion" ? "accordion" : "expanded"
+
     {
       share_title: share_root.share_public_title,
       share_root_public_id: share_root.public_id,
       show_top_nav: share_root.share_has_included_descendant_threads?,
       initial_thread_public_id: initial_thread.public_id,
+      reader_layout: layout,
       threads: build_reader_threads_map(share_root)
     }
   end

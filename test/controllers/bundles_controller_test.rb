@@ -143,7 +143,7 @@ class BundlesControllerTest < ActionDispatch::IntegrationTest
     @gen.reload
     assert_equal [{ "content" => "<p>updated</p>" }], @gen.steps_data
     assert_equal "Gen renamed", @gen.title
-    assert_equal "Gen renamed", @bundle.reload.title
+    assert_equal "Gen", @bundle.reload.title
     assert_equal "Updated intent", @gen.intent
   end
 
@@ -222,5 +222,33 @@ class BundlesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_equal [{ "content" => "<p>b</p>" }], @gen2.reload.steps_data
+  end
+
+  test "destroy does not redirect back to deleted bundle edit URL" do
+    bundle_public_id = @bundle.public_id
+    delete project_bundle_path(@project, @bundle),
+           params: {
+             redirect_to: edit_project_bundle_path(@project, @bundle)
+           }
+
+    assert_redirected_to open_project_path(@project)
+    assert_nil Sequence.find_by(public_id: bundle_public_id)
+  end
+
+  test "edit returns not found for generative sequence public id" do
+    get edit_project_bundle_path(@project, @gen)
+    assert_response :not_found
+  end
+
+  test "create attaches new bundle to orphans thread when no weave thread" do
+    orphans = @project.orphans_thread
+
+    assert_difference -> { @project.sequences.bundles.count }, +1 do
+      post project_bundles_path(@project)
+    end
+
+    created = @project.sequences.bundles.order(:id).last
+    assert_equal orphans, created.strand_host_thread
+    assert_redirected_to edit_project_bundle_path(@project, created, weave_thread: orphans.public_id)
   end
 end

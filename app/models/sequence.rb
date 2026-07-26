@@ -142,7 +142,6 @@ class Sequence < ApplicationRecord
 
   after_save :sync_sequence_step_dependency_rows, if: :should_sync_sequence_step_rows?
   after_save :sync_thread_step_dependency_rows, if: :should_sync_thread_step_rows?
-  after_save :sync_parent_bundle_titles_when_first_sequence_renamed, if: :should_sync_parent_bundle_titles_when_first_sequence_renamed?
 
   def self.generate_public_id
     loop do
@@ -858,9 +857,8 @@ class Sequence < ApplicationRecord
       return
     end
 
-    # Keep bundle title in lockstep with the first pipeline sequence only when the pipeline
-    # membership or order changes. Title-only edits (e.g. thread editor autosave) should persist.
     return unless will_save_change_to_steps_data?
+    return unless title.blank? || title == BUNDLE_DEFAULT_TITLE
 
     first = project.sequences.generative_sequences.find_by(id: ids.first)
     self.title = first&.title.to_s.presence || BUNDLE_DEFAULT_TITLE
@@ -1107,23 +1105,6 @@ class Sequence < ApplicationRecord
     bundle? && saved_change_to_steps_data?
   end
 
-  def should_sync_parent_bundle_titles_when_first_sequence_renamed?
-    sequence? && saved_change_to_title?
-  end
-
-  def sync_parent_bundle_titles_when_first_sequence_renamed
-    parent_dependencies.where(kind: :sequence_step).includes(:parent).find_each do |dep|
-      parent = dep.parent
-      next unless parent&.bundle?
-
-      ids = parent.pipeline_generative_sequence_ids
-      next if ids.empty? || ids.first != id
-
-      new_title = title.to_s
-      parent.update_column(:title, new_title) if parent.title != new_title
-    end
-  end
-
   def sync_sequence_step_dependency_rows
     SequenceDependency.where(parent_id: id, kind: :sequence_step).delete_all
 
@@ -1189,6 +1170,9 @@ class Sequence < ApplicationRecord
     end
 
     return if project&.sharing_allowed?
+    # Preserve an already-enabled share config when project sharing is turned off;
+    # only reject transitions that newly enable sharing.
+    return unless will_save_change_to_share_state?
 
     errors.add(:share_state, "cannot be enabled while project disallows sharing")
   end

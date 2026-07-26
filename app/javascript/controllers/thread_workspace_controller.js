@@ -94,6 +94,9 @@ export default class extends Controller {
     }
     document.addEventListener("turbo:load", this.boundAfterTurboLoad)
 
+    this.boundFabricFrameLoad = this.onFabricThreadPanelFrameLoad.bind(this)
+    document.addEventListener("turbo:frame-load", this.boundFabricFrameLoad)
+
     this.boundShareTriggerClick = this.onShareTriggerClick.bind(this)
     document.addEventListener("click", this.boundShareTriggerClick, true)
 
@@ -134,6 +137,7 @@ export default class extends Controller {
     window.removeEventListener("thread-workspace:open", this.boundOpen)
     document.removeEventListener("thread-workspace:panel-expanded", this.boundPersistFromPanel)
     document.removeEventListener("turbo:load", this.boundAfterTurboLoad)
+    document.removeEventListener("turbo:frame-load", this.boundFabricFrameLoad)
     if (this.boundShareTriggerClick) {
       document.removeEventListener("click", this.boundShareTriggerClick, true)
     }
@@ -481,8 +485,24 @@ export default class extends Controller {
     const cur = `${window.location.pathname}${window.location.search}`
     if (next === cur) return
 
+    window.history.replaceState(window.history.state, "", next)
     recordThreadWorkspaceVisitForDev(next)
-    Turbo.visit(next, { action: "replace", frame: "fabric_thread_panel" })
+    Turbo.visit(next, { frame: "fabric_thread_panel" })
+  }
+
+  /** Keep ?weave_thread= in sync when the fabric panel loads via turbo-frame link navigation. */
+  onFabricThreadPanelFrameLoad(event) {
+    if (!this.fabricModeValue) return
+    const frame = /** @type {HTMLElement | undefined} */ (event.target)
+    if (frame?.id !== "fabric_thread_panel") return
+
+    const fromPanel = normalizeThreadPublicId(
+      frame.querySelector("[data-thread-panel-id]")?.getAttribute("data-thread-panel-id")
+    )
+    const id = fromPanel || this.parseWeaveThreadFromUrl()
+    if (!id) return
+
+    this.syncWeaveThreadParam(id)
   }
 
   /** @param {number[]} order @param {string} focusThreadId */

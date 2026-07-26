@@ -31,6 +31,7 @@ const SEQUENCE_STEP_ROW_SELECTOR = '[data-editor-kind="sequence_step"]'
 const SEQUENCE_STEP_ROW_ACTIVE_DRAG_CLASS = "step-row--sequence-active"
 /** Sentinel row at end of steps list (thread-branch indicator); new steps insert before this. */
 const STEPS_LIST_END_ANCHOR_SELECTOR = "[data-sequence-editor-steps-end-anchor]"
+const ADD_STEP_AFFORDANCE_SELECTOR = "[data-sequence-editor-add-step-affordance]"
 
 const PIPELINE_SCROLL_AFTER_CREATE_KEY = "promptlab:scrollBundlePipelineSeqId"
 
@@ -1357,7 +1358,12 @@ export default class extends Controller {
     } else if (endAnchor) {
       endAnchor.insertAdjacentHTML("beforebegin", html)
     } else {
-      list.insertAdjacentHTML("beforeend", html)
+      const addAffordance = list.querySelector(ADD_STEP_AFFORDANCE_SELECTOR)
+      if (addAffordance) {
+        addAffordance.insertAdjacentHTML("beforebegin", html)
+      } else {
+        list.insertAdjacentHTML("beforeend", html)
+      }
     }
 
     const cards = this.visibleCards()

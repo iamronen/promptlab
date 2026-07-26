@@ -61,9 +61,15 @@ function normalizeStepContent(html) {
   return template.innerHTML
 }
 
+function accordionPanelDomId(panelKey) {
+  return `accordion-panel-${String(panelKey).replace(/\./g, "-")}`
+}
+
 const ARROW_RIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`
 
 const NO_ENTRANCE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>`
+
+const ACCORDION_CHEVRON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`
 
 export default class extends Controller {
   static targets = [
@@ -88,9 +94,15 @@ export default class extends Controller {
     this.showTopNav = this.payload.show_top_nav === true
     this.threads = this.payload.threads || {}
     this.currentThreadId = this.payload.initial_thread_public_id
+    this.readerLayout = this.payload.reader_layout === "accordion" ? "accordion" : "expanded"
+    this.openAccordionPanels = new Set()
     this.drawerOpen = false
     this.animating = false
     this.prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
+    if (this.isAccordionLayout) {
+      this.element.classList.add("public-share-reader--layout-accordion")
+    }
 
     this.renderCurrentThread({ animate: false })
     this.restoreContentFontScale()
@@ -106,9 +118,17 @@ export default class extends Controller {
     return this.threads[this.currentThreadId]
   }
 
+  get isAccordionLayout() {
+    return this.readerLayout === "accordion"
+  }
+
   async renderCurrentThread({ animate = false, direction = "forward" } = {}) {
     const thread = this.currentThread
     if (!thread) return
+
+    if (this.isAccordionLayout) {
+      this.openAccordionPanels = new Set()
+    }
 
     const html = this.buildThreadBodyHtml(thread)
     const shouldAnimate = animate && !this.prefersReducedMotion
@@ -151,8 +171,204 @@ export default class extends Controller {
       return `<div class="public-share-reader-panel-inner"><div class="public-share-reader-body public-share-reader-body--empty"><p class="public-share-reader-empty">No content in this thread.</p></div></div>`
     }
 
+    if (this.isAccordionLayout) {
+      return this.buildAccordionThreadBodyHtml(children)
+    }
+
     const sections = children.map((child) => this.buildStrandSectionHtml(child)).join("")
     return `<div class="public-share-reader-panel-inner"><div class="public-share-reader-body">${sections}</div></div>`
+  }
+
+  buildAccordionThreadBodyHtml(children) {
+    const panels = this.flattenAccordionPanels(children)
+    if (panels.length === 1) {
+      const solo = this.buildSoloAccordionPanelHtml(panels[0])
+      return `<div class="public-share-reader-panel-inner"><div class="public-share-reader-body public-share-reader-body--accordion public-share-reader-body--accordion-solo">${solo}</div></div>`
+    }
+
+    const sections = children.map((child) => this.buildAccordionStrandBlockHtml(child)).join("")
+    return `<div class="public-share-reader-panel-inner"><div class="public-share-reader-body public-share-reader-body--accordion">${sections}</div></div>`
+  }
+
+  buildSoloAccordionPanelHtml({ position, title, steps }) {
+    return `<section class="public-share-reader-accordion-item public-share-reader-accordion-item--solo">
+      <h3 class="public-share-reader-accordion-heading public-share-reader-accordion-heading--solo">
+        <span class="public-share-reader-accordion-trigger public-share-reader-accordion-trigger--solo">
+          <span class="public-share-reader-position-badge">${position}</span>
+          <span class="public-share-reader-item-title-text">${escapeHtml(title)}</span>
+        </span>
+      </h3>
+      <div class="public-share-reader-accordion-panel public-share-reader-accordion-panel--solo">
+        ${this.buildStepsListHtml(steps)}
+      </div>
+    </section>`
+  }
+
+  buildAccordionStrandBlockHtml(child) {
+    if (child.kind === "sequence") {
+      return this.buildAccordionPanelHtml({
+        panelKey: String(child.position),
+        position: String(child.position),
+        title: child.title,
+        steps: child.steps,
+        indented: false
+      })
+    }
+
+    const sequences = child.sequences || []
+    if (sequences.length === 1) {
+      return this.buildAccordionPanelHtml({
+        panelKey: String(child.position),
+        position: String(child.position),
+        title: child.title,
+        steps: sequences[0].steps,
+        indented: false
+      })
+    }
+
+    if (sequences.length === 0) {
+      return `${this.buildBundleGroupLabelHtml(child.position, child.title)}
+        <p class="public-share-reader-bundle-empty">No sequences in this bundle.</p>`
+    }
+
+    const label = this.buildBundleGroupLabelHtml(child.position, child.title)
+    const panels = sequences
+      .map((seq) => {
+        const position = `${child.position}.${seq.position}`
+        return this.buildAccordionPanelHtml({
+          panelKey: position,
+          position,
+          title: seq.title,
+          steps: seq.steps,
+          indented: true
+        })
+      })
+      .join("")
+
+    return `${label}<div class="public-share-reader-accordion-bundle-group">${panels}</div>`
+  }
+
+  buildAccordionPanelHtml({ panelKey, position, title, steps, indented }) {
+    const domId = accordionPanelDomId(panelKey)
+    const triggerId = `${domId}-trigger`
+    const isOpen = this.openAccordionPanels.has(panelKey)
+    const indentClass = indented ? " public-share-reader-accordion-item--indented" : ""
+
+    return `<section class="public-share-reader-accordion-item${indentClass}" id="${domId}">
+      <h3 class="public-share-reader-accordion-heading">
+        <button type="button"
+          id="${triggerId}"
+          class="public-share-reader-accordion-trigger"
+          aria-expanded="${isOpen ? "true" : "false"}"
+          aria-controls="${domId}-content"
+          data-action="public-share-reader#toggleAccordionPanel"
+          data-panel-key="${escapeHtml(panelKey)}">
+          <span class="public-share-reader-position-badge">${position}</span>
+          <span class="public-share-reader-item-title-text">${escapeHtml(title)}</span>
+          <span class="public-share-reader-accordion-chevron" aria-hidden="true">${ACCORDION_CHEVRON_SVG}</span>
+        </button>
+      </h3>
+      <div id="${domId}-content" class="public-share-reader-accordion-panel" role="region" aria-labelledby="${triggerId}"${isOpen ? "" : " hidden"}>
+        ${this.buildStepsListHtml(steps)}
+      </div>
+    </section>`
+  }
+
+  buildBundleGroupLabelHtml(position, title) {
+    return `<div class="public-share-reader-bundle-group-label-row">
+      <h3 class="public-share-reader-bundle-group-label">
+        <span class="public-share-reader-position-badge">${position}</span>
+        <span class="public-share-reader-item-title-text">${escapeHtml(title)}</span>
+      </h3>
+    </div>`
+  }
+
+  flattenAccordionPanels(children) {
+    const panels = []
+
+    children.forEach((child) => {
+      if (child.kind === "sequence") {
+        panels.push({
+          panelKey: String(child.position),
+          position: String(child.position),
+          title: child.title,
+          steps: child.steps
+        })
+        return
+      }
+
+      const sequences = child.sequences || []
+      if (sequences.length <= 1) {
+        if (sequences.length === 1) {
+          panels.push({
+            panelKey: String(child.position),
+            position: String(child.position),
+            title: child.title,
+            steps: sequences[0].steps
+          })
+        }
+        return
+      }
+
+      sequences.forEach((seq) => {
+        const position = `${child.position}.${seq.position}`
+        panels.push({
+          panelKey: position,
+          position,
+          title: seq.title,
+          steps: seq.steps
+        })
+      })
+    })
+
+    return panels
+  }
+
+  flattenDrawerEntries(children) {
+    const entries = []
+
+    children.forEach((child) => {
+      if (child.kind === "sequence") {
+        entries.push({
+          kind: "sequence",
+          panelKey: String(child.position),
+          label: `${child.position}. ${child.title}`
+        })
+        return
+      }
+
+      const sequences = child.sequences || []
+      if (sequences.length === 1) {
+        entries.push({
+          kind: "sequence",
+          panelKey: String(child.position),
+          label: `${child.position}. ${child.title}`
+        })
+        return
+      }
+
+      entries.push({
+        kind: "bundleLabel",
+        label: `${child.position}. ${child.title}`
+      })
+
+      if (sequences.length === 0) {
+        entries.push({ kind: "empty", label: "No sequences in this bundle" })
+        return
+      }
+
+      sequences.forEach((seq) => {
+        const position = `${child.position}.${seq.position}`
+        entries.push({
+          kind: "sequence",
+          panelKey: position,
+          label: `${position} ${seq.title}`,
+          indented: true
+        })
+      })
+    })
+
+    return entries
   }
 
   buildStrandSectionHtml(child) {
@@ -205,6 +421,43 @@ export default class extends Controller {
     return `<ol class="public-share-reader-steps">${items}</ol>`
   }
 
+  toggleAccordionPanel(event) {
+    event.preventDefault()
+    const panelKey = event.currentTarget.getAttribute("data-panel-key")
+    if (!panelKey) return
+
+    const wasOpen = this.openAccordionPanels.has(panelKey)
+    this.openAccordionPanels = new Set()
+    if (!wasOpen) {
+      this.openAccordionPanels.add(panelKey)
+    }
+
+    this.applyAccordionOpenState()
+  }
+
+  setAccordionPanelOpen(panelKey, open) {
+    const domId = accordionPanelDomId(panelKey)
+    const trigger = this.contentPanelTarget.querySelector(`#${domId}-trigger`)
+    const panel = this.contentPanelTarget.querySelector(`#${domId}-content`)
+    if (!trigger || !panel) return
+
+    trigger.setAttribute("aria-expanded", open ? "true" : "false")
+    if (open) {
+      panel.removeAttribute("hidden")
+    } else {
+      panel.setAttribute("hidden", "")
+    }
+  }
+
+  applyAccordionOpenState() {
+    const thread = this.currentThread
+    if (!thread) return
+
+    this.flattenAccordionPanels(thread.strand_children || []).forEach((panel) => {
+      this.setAccordionPanelOpen(panel.panelKey, this.openAccordionPanels.has(panel.panelKey))
+    })
+  }
+
   renderTopNav(thread) {
     const nav = this.topNavTarget
     if (!this.showTopNav) {
@@ -228,6 +481,12 @@ export default class extends Controller {
 
   renderToolbar(thread) {
     const children = thread.strand_children || []
+
+    if (this.isAccordionLayout) {
+      this.toolbarIndexTarget.hidden = true
+      return
+    }
+
     this.toolbarIndexTarget.hidden = children.length <= 1
   }
 
@@ -300,6 +559,24 @@ export default class extends Controller {
   renderDrawerList(thread) {
     const list = this.drawerListTarget
     const children = thread.strand_children || []
+
+    if (this.isAccordionLayout) {
+      const entries = this.flattenDrawerEntries(children)
+      list.innerHTML = entries
+        .map((entry) => {
+          if (entry.kind === "bundleLabel") {
+            return `<li class="public-share-reader-drawer-list-item public-share-reader-drawer-list-item--bundle-label"><span class="public-share-reader-drawer-bundle-label">${escapeHtml(entry.label)}</span></li>`
+          }
+          if (entry.kind === "empty") {
+            return `<li class="public-share-reader-drawer-list-item public-share-reader-drawer-list-item--muted"><span class="public-share-reader-drawer-muted">${escapeHtml(entry.label)}</span></li>`
+          }
+          const indentClass = entry.indented ? " public-share-reader-drawer-item--indented" : ""
+          return `<li class="public-share-reader-drawer-list-item"><button type="button" class="public-share-reader-drawer-item${indentClass}" data-action="public-share-reader#openAccordionFromDrawer" data-panel-key="${escapeHtml(entry.panelKey)}">${escapeHtml(entry.label)}</button></li>`
+        })
+        .join("")
+      return
+    }
+
     list.innerHTML = children
       .map((child) => {
         const label = `${child.position}. ${escapeHtml(child.title)}`
@@ -333,6 +610,21 @@ export default class extends Controller {
     const position = event.currentTarget.getAttribute("data-position")
     const anchor = this.contentPanelTarget.querySelector(`#strand-item-${position}`)
     this.closeDrawer()
+    if (anchor) {
+      anchor.scrollIntoView({ behavior: this.prefersReducedMotion ? "auto" : "smooth", block: "start" })
+    }
+  }
+
+  openAccordionFromDrawer(event) {
+    event.preventDefault()
+    const panelKey = event.currentTarget.getAttribute("data-panel-key")
+    if (!panelKey) return
+
+    this.openAccordionPanels = new Set([panelKey])
+    this.applyAccordionOpenState()
+    this.closeDrawer()
+
+    const anchor = this.contentPanelTarget.querySelector(`#${accordionPanelDomId(panelKey)}`)
     if (anchor) {
       anchor.scrollIntoView({ behavior: this.prefersReducedMotion ? "auto" : "smooth", block: "start" })
     }
@@ -389,6 +681,9 @@ export default class extends Controller {
       for (let i = 0; i < chain.length; i += 1) {
         const nextId = chain[i]
         this.currentThreadId = nextId
+        if (this.isAccordionLayout) {
+          this.openAccordionPanels = new Set()
+        }
         const thread = this.currentThread
         const html = this.buildThreadBodyHtml(thread)
 
@@ -474,6 +769,13 @@ export default class extends Controller {
     } else {
       url.searchParams.set("t", this.currentThreadId)
     }
+
+    if (this.readerLayout === "accordion") {
+      url.searchParams.set("layout", "acc")
+    } else {
+      url.searchParams.delete("layout")
+    }
+
     window.history.replaceState({}, "", url.toString())
   }
 

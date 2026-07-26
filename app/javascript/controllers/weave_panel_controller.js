@@ -8,21 +8,38 @@ export default class extends Controller {
     this.syncSelectionVisual()
     this.boundFrameLoad = this.onFabricPanelFrameLoad.bind(this)
     document.addEventListener("turbo:frame-load", this.boundFrameLoad)
+    this.boundOpen = this.onThreadWorkspaceOpen.bind(this)
+    window.addEventListener("thread-workspace:open", this.boundOpen)
   }
 
   disconnect() {
     document.removeEventListener("turbo:frame-load", this.boundFrameLoad)
+    window.removeEventListener("thread-workspace:open", this.boundOpen)
+  }
+
+  /** @param {CustomEvent} event */
+  onThreadWorkspaceOpen(event) {
+    const id = event.detail?.threadId?.trim?.() || String(event.detail?.threadId ?? "").trim()
+    if (!id) return
+    this.selectedIdValue = id
   }
 
   select(event) {
-    event.preventDefault()
-    event.stopPropagation()
-
     const id = event.currentTarget.dataset.threadId?.trim()
     if (!id) return
 
     this.selectedIdValue = id
     this.syncSelectionVisual()
+
+    // Fabric hierarchy links target fabric_thread_panel via data-turbo-frame; let Turbo
+    // navigate the frame (preventDefault would block that and duplicate visitFabricThread).
+    const el = event.currentTarget
+    if (el.tagName === "A" && el.getAttribute("data-turbo-frame") === "fabric_thread_panel") {
+      return
+    }
+
+    event.preventDefault()
+    event.stopPropagation()
 
     window.dispatchEvent(new CustomEvent("thread-workspace:open", { detail: { threadId: id } }))
   }

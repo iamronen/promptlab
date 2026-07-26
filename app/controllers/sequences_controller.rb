@@ -46,19 +46,33 @@ class SequencesController < ApplicationController
 
   def create
     wants_term = create_wants_term?
-    scope = @project.sequences.generative_sequences
-    position = scope.maximum(:position).to_i + 1
-    sequence = @project.sequences.create!(
-      kind: :sequence,
-      title: Sequence::DEFAULT_TITLE,
-      intent: Sequence::DEFAULT_INTENT,
-      position: position,
-      steps_data: [{ "content" => "" }],
-      is_term: wants_term
-    )
+    weave_thread_public_id = parse_sequence_public_id(params[:weave_thread])
+    sequence = nil
+
+    ActiveRecord::Base.transaction do
+      scope = @project.sequences.generative_sequences
+      position = scope.maximum(:position).to_i + 1
+      sequence = @project.sequences.create!(
+        kind: :sequence,
+        title: Sequence::DEFAULT_TITLE,
+        intent: Sequence::DEFAULT_INTENT,
+        position: position,
+        steps_data: [{ "content" => "" }],
+        is_term: wants_term
+      )
+
+      unless wants_term
+        SequenceStrandPlacement.attach_generative!(
+          @project,
+          sequence,
+          weave_thread_public_id: weave_thread_public_id
+        )
+      end
+    end
 
     opts = { sidebar: (wants_term ? "terms" : "sequences") }
-    wt = parse_sequence_public_id(params[:weave_thread])
+    host_thread = wants_term ? nil : sequence.strand_host_thread
+    wt = weave_thread_public_id.presence || host_thread&.public_id
     opts[:weave_thread] = wt if wt.present? && thread_public_id_exists?(wt)
     ot = params[:open_threads].to_s.strip
     if ot.present?
@@ -121,17 +135,37 @@ class SequencesController < ApplicationController
   end
 
   def duplicate
-    scope = @project.sequences.generative_sequences
-    position = scope.maximum(:position).to_i + 1
-    copy = @project.sequences.create!(
-      kind: :sequence,
-      is_term: @sequence.is_term,
-      title: duplicate_sequence_title(@sequence.title),
-      intent: @sequence.intent.to_s,
-      position: position,
-      steps_data: duplicate_steps_data(@sequence.steps_data)
-    )
-    redirect_to edit_project_sequence_path(@project, copy, **workspace_editor_redirect_options),
+    weave_thread_public_id = parse_sequence_public_id(params[:weave_thread])
+    copy = nil
+
+    ActiveRecord::Base.transaction do
+      scope = @project.sequences.generative_sequences
+      position = scope.maximum(:position).to_i + 1
+      copy = @project.sequences.create!(
+        kind: :sequence,
+        is_term: @sequence.is_term,
+        title: duplicate_sequence_title(@sequence.title),
+        intent: @sequence.intent.to_s,
+        position: position,
+        steps_data: duplicate_steps_data(@sequence.steps_data)
+      )
+
+      unless copy.is_term
+        SequenceStrandPlacement.attach_generative!(
+          @project,
+          copy,
+          weave_thread_public_id: weave_thread_public_id,
+          fallback_host_thread: @sequence.strand_host_thread
+        )
+      end
+    end
+
+    redirect_opts = workspace_editor_redirect_options
+    host_thread = copy.is_term ? nil : copy.strand_host_thread
+    wt = weave_thread_public_id.presence || host_thread&.public_id
+    redirect_opts[:weave_thread] = wt if wt.present? && thread_public_id_exists?(wt)
+
+    redirect_to edit_project_sequence_path(@project, copy, **redirect_opts),
                 notice: "Sequence duplicated."
   rescue ActiveRecord::RecordInvalid
     redirect_to edit_project_sequence_path(@project, @sequence, **workspace_editor_redirect_options),
@@ -198,7 +232,7 @@ class SequencesController < ApplicationController
   end
 
   def create_wants_term?
-    ActiveModel::Type::Boolean.new.cast(params.dig(:sequence, :is_term))
+    ActiveModel::Type::Boolean.new.cast(params.dig(:sequence, :is_term)) == true
   end
 
   def redirect_after_generative_sequence_destroy(deleted_sequence_id)

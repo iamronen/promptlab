@@ -35,7 +35,7 @@ module WorkspaceSidebarData
   end
 
   def fabric_thread_panel_frame_request?
-    request.headers["Turbo-Frame"] == FABRIC_THREAD_PANEL_FRAME
+    turbo_frame_header == FABRIC_THREAD_PANEL_FRAME
   end
 
   def fabric_thread_panel_locals

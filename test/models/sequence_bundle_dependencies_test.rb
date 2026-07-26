@@ -76,7 +76,7 @@ class SequenceBundleDependenciesTest < ActiveSupport::TestCase
     assert_equal [t2.id], @bundle.prerequisite_bundle_ids.sort
   end
 
-  test "bundle title follows first pipeline sequence when reordered" do
+  test "bundle title stays unchanged when first pipeline sequence is reordered" do
     gen2 = @project.sequences.create!(
       kind: :sequence,
       title: "Second",
@@ -89,15 +89,15 @@ class SequenceBundleDependenciesTest < ActiveSupport::TestCase
     assert_equal "Gen", @bundle.reload.title
 
     @bundle.update!(steps_data: [{ "sequence_id" => gen2.id }, { "sequence_id" => @gen.id }])
-    assert_equal "Second", @bundle.reload.title
+    assert_equal "Gen", @bundle.reload.title
   end
 
-  test "renaming first sequence in pipeline updates bundle title" do
+  test "renaming first sequence in pipeline does not update bundle title" do
     @bundle.update!(steps_data: [{ "sequence_id" => @gen.id }])
     assert_equal "Gen", @bundle.reload.title
 
     @gen.update!(title: "Renamed root")
-    assert_equal "Renamed root", @bundle.reload.title
+    assert_equal "Gen", @bundle.reload.title
   end
 
   test "bundle title can be edited without changing steps_data" do

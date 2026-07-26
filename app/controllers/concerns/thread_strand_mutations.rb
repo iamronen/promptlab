@@ -136,11 +136,11 @@ module ThreadStrandMutations
       end
     elsif workspace_autosave_request?
       render json: {
-        error: new_seq&.errors&.full_messages&.to_sentence.presence || "Could not add sequence."
+        error: thread_insert_sequence_error_message(new_seq)
       }, status: :unprocessable_entity
     else
       redirect_to thread_redirect_url,
-                  alert: new_seq&.errors&.full_messages&.to_sentence.presence || "Could not add sequence."
+                  alert: thread_insert_sequence_error_message(new_seq)
     end
   end
 
@@ -1137,6 +1137,12 @@ module ThreadStrandMutations
 
     redirect_to open_project_path(@project), alert: "Thread not found."
     nil
+  end
+
+  def thread_insert_sequence_error_message(new_seq)
+    new_seq&.errors&.full_messages&.to_sentence.presence ||
+      @sequence.errors.full_messages.to_sentence.presence ||
+      "Could not add sequence."
   end
 
   def thread_insert_sequence_autosave_json(new_seq, strand_was_empty:)

@@ -24,12 +24,13 @@
     <%# Hidden sentinel: nested sequence-editor insertStep inserts before this node %>
     <div data-sequence-editor-steps-end-anchor hidden aria-hidden="true"></div>
   <% end %>
+  <% unless suppress_footer %>
+    <%= render "sequences/thread_editor_add_step_affordance_row",
+               thread_panel_editor_embed: thread_panel_editor_embed,
+               nested_step_card: nested_step_card,
+               suppress_step_rail: suppress_step_rail %>
+  <% end %>
 </div>
-<% unless suppress_footer %>
-<div class="<%= footer_class %>">
-  <button type="button" class="prompt-btn-secondary add-step-button text-sm" data-action="sequence-editor#addStep">Add step</button>
-</div>
-<% end %>
 <% if show_footer_thread_branch_tail %>
   <div class="thread-editor-thread-branch-indicator-tail">
     <%= render "sequences/thread_editor_sequence_thread_branches_indicator_row",

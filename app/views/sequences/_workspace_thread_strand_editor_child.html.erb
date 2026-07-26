@@ -37,11 +37,18 @@
   <div class="thread-strand-child__content workspace-thread-editor-child__content prompt-thread-editor-content">
     <% if is_bundle %>
       <div class="thread-strand-editor-bundle-body" data-thread-strand-bundle-child="true">
-        <%= turbo_frame_tag "thread_editor_bundle_#{row.bundle_id}",
-                            class: "workspace-thread-panel-editor-frame prompt-thread-editor-frame",
-                            src: edit_project_bundle_path(@project, row.bundle_public_id, **embed_query, modal: true, redirect_to: editor_return_path),
-                            loading: :lazy do %>
-          <p class="workspace-thread-panel-editor-placeholder prompt-thread-editor-placeholder">Loading bundle…</p>
+        <% if row.bundle_public_id.present? %>
+          <%= turbo_frame_tag "thread_editor_bundle_#{row.bundle_id}",
+                              class: "workspace-thread-panel-editor-frame prompt-thread-editor-frame",
+                              src: edit_project_bundle_path(@project, row.bundle_public_id, **embed_query, modal: true, redirect_to: editor_return_path),
+                              loading: :lazy do %>
+            <p class="workspace-thread-panel-editor-placeholder prompt-thread-editor-placeholder">Loading bundle…</p>
+          <% end %>
+        <% else %>
+          <%= turbo_frame_tag "thread_editor_bundle_#{row.bundle_id}",
+                              class: "workspace-thread-panel-editor-frame prompt-thread-editor-frame" do %>
+            <p class="workspace-thread-panel-editor-placeholder prompt-thread-editor-placeholder">Bundle unavailable.</p>
+          <% end %>
         <% end %>
       </div>
     <% else %>
@@ -59,7 +66,7 @@
     <div class="workspace-thread-editor-child__thread-branch-band">
       <%= render "sequences/thread_branch_strand_bridge_band",
                  indicator_sequence: anchor_sequence_for_chip,
-                 insert_after_panel_thread_id: strand_thread&.id %>
+                 insert_after_panel_thread_id: strand_thread&.public_id %>
     </div>
   <% end %>
 </div>

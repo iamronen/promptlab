@@ -130,7 +130,7 @@
         <% strand_count = strand_steps_for_bundle.size %>
         <% prev_row = bundle_row_index > 0 ? strand_steps_for_bundle[bundle_row_index - 1] : nil %>
         <% next_row = bundle_row_index < strand_count - 1 ? strand_steps_for_bundle[bundle_row_index + 1] : nil %>
-        <% bundle_parent_disabled = strand_count < 2 %>
+        <% bundle_parent_disabled = !is_bundle && strand_count < 2 %>
         <div class="workspace-thread-tf-order-menu-group">
           <% if bundle_parent_disabled %>
             <button
@@ -184,6 +184,20 @@
                               }.merge(workspace_thread_scope_params).compact,
                               form: { class: "workspace-thread-tf-order-menu-form" },
                               class: "workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--bundle-merge" %>
+              <% end %>
+              <% if is_bundle %>
+                <%= button_to "Unbundle",
+                              thread_dissolve_strand_bundle_project_sequence_path(@project, strand_thread),
+                              method: :post,
+                              params: {
+                                bundle_id: ref_public_id,
+                                redirect_to: editor_return_path
+                              }.merge(workspace_thread_scope_params).compact,
+                              form: {
+                                class: "workspace-thread-tf-order-menu-form",
+                                data: { turbo_confirm: "Unbundle? Sequences will be placed on this strand in order. The bundle will be removed." }
+                              },
+                              class: "workspace-thread-tf-order-menu-item" %>
               <% end %>
             </div>
           <% end %>
@@ -259,18 +273,6 @@
                    paste_anchor_kind: "bundle",
                    paste_anchor_public_id: ref_public_id,
                    show_replace: false %>
-        <%= button_to "Unbundle",
-                      thread_dissolve_strand_bundle_project_sequence_path(@project, strand_thread),
-                      method: :post,
-                      params: {
-                        bundle_id: ref_public_id,
-                        redirect_to: editor_return_path
-                      }.merge(workspace_thread_scope_params).compact,
-                      form: {
-                        class: "workspace-thread-tf-order-menu-form",
-                        data: { turbo_confirm: "Unbundle? Sequences will be placed on this strand in order. The bundle will be removed." }
-                      },
-                      class: "workspace-thread-tf-order-menu-item" %>
         <%= button_to "Delete Bundle",
                       project_bundle_path(@project, ref_public_id),
                       method: :delete,
@@ -285,26 +287,47 @@
                       class: "workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--danger" %>
       <% else %>
         <% copy_sequence = @project.sequences.generative_sequences.find_by(id: ref_id) %>
-        <button
-          type="button"
-          role="menuitem"
-          class="workspace-thread-tf-order-menu-item"
-          data-action="thread-strand-panel#copySequenceAsText"
-          data-copy-text="<%= copy_sequence&.copy_as_text.to_json %>"
-        >
-          Copy as text
-        </button>
-        <% if copy_sequence %>
+        <div class="workspace-thread-tf-order-menu-group">
           <button
             type="button"
             role="menuitem"
-            class="workspace-thread-tf-order-menu-item"
-            data-action="thread-strand-panel#copySequenceStructured"
-            data-clipboard-payload="<%= json_escape(SequenceClipboardPayload.export_sequence(copy_sequence).to_json) %>"
+            class="workspace-thread-tf-order-menu-item workspace-thread-tf-order-menu-item--parent"
+            aria-haspopup="true"
+            aria-expanded="false"
+            data-action="thread-strand-panel#toggleOrderSubmenu"
+            data-submenu-id="copy-sequence"
           >
-            Copy Sequence
+            Copy
+            <span class="workspace-thread-tf-order-chevron" aria-hidden="true">›</span>
           </button>
-        <% end %>
+          <div
+            class="workspace-thread-tf-order-submenu prompt-thread-index-order-submenu"
+            role="menu"
+            hidden
+            data-submenu-id="copy-sequence"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              class="workspace-thread-tf-order-menu-item"
+              data-action="thread-strand-panel#copySequenceAsText"
+              data-copy-text="<%= copy_sequence&.copy_as_text.to_json %>"
+            >
+              As Text
+            </button>
+            <% if copy_sequence %>
+              <button
+                type="button"
+                role="menuitem"
+                class="workspace-thread-tf-order-menu-item"
+                data-action="thread-strand-panel#copySequenceStructured"
+                data-clipboard-payload="<%= json_escape(SequenceClipboardPayload.export_sequence(copy_sequence).to_json) %>"
+              >
+                As Sequence
+              </button>
+            <% end %>
+          </div>
+        </div>
         <%= render "sequences/clipboard_paste_menu_items",
                    strand_thread: strand_thread,
                    editor_return_path: editor_return_path,

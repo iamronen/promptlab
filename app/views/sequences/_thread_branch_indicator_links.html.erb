@@ -1,6 +1,6 @@
-<%# locals: anchored_threads (Array<Sequence>), insert_after_panel_thread_id: (optional Integer) %>
+<%# locals: anchored_threads (Array<Sequence>), insert_after_panel_thread_id: (optional String) %>
 <% anchored_threads = local_assigns.fetch(:anchored_threads) %>
-<% insert_after = local_assigns[:insert_after_panel_thread_id].presence&.to_i %>
+<% insert_after = local_assigns[:insert_after_panel_thread_id].presence %>
 <div class="thread-branches-indicator-links thread-branches-indicator-links--count-<%= anchored_threads.size %>">
   <% anchored_threads.each do |child_thread| %>
     <% link_label = child_thread.title.to_s.presence || Sequence::UNTITLED_THREAD_BRANCH_TITLE %>
@@ -17,7 +17,7 @@
           class="sequence-thread-indicator-open-panel"
           data-controller="workspace-thread-indicator-open"
           data-workspace-thread-indicator-open-thread-id-value="<%= child_thread.public_id %>"
-          <% if insert_after&.positive? %>
+          <% if insert_after.present? %>
           data-workspace-thread-indicator-open-insert-after-panel-thread-id-value="<%= insert_after %>"
           <% end %>
           data-action="click->workspace-thread-indicator-open#openPanel"

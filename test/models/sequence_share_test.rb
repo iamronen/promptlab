@@ -40,6 +40,24 @@ class SequenceShareTest < ActiveSupport::TestCase
     assert_includes @genesis.errors[:share_state], "cannot be enabled while project disallows sharing"
   end
 
+  test "already-enabled share does not block strand edits when project disallows sharing" do
+    @genesis.activate_share!(share_public_name: "Public Genesis")
+    @project.update!(sharing_allowed: false)
+
+    seq = @project.sequences.create!(
+      kind: :sequence,
+      title: "S",
+      intent: "s",
+      position: 1,
+      steps_data: [{ "content" => "x" }],
+      is_term: false
+    )
+
+    assert @genesis.update(steps_data: [{ "sequence_id" => seq.id }])
+    assert_equal [[:sequence, seq.id]], @genesis.reload.strand_step_pairs
+    assert @genesis.share_state_enabled?
+  end
+
   test "share_public_title falls back to thread title" do
     @genesis.update!(share_state: :enabled, share_public_name: nil)
 

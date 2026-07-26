@@ -144,6 +144,85 @@ class PublicSharesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "show defaults reader_layout to expanded" do
+    @genesis.activate_share!(share_public_name: "Layout default")
+
+    get public_share_path(@genesis.public_id)
+    assert_response :success
+    assert_equal "expanded", reader_payload_from_response["reader_layout"]
+  end
+
+  test "show sets reader_layout to accordion when layout=acc" do
+    @genesis.activate_share!(share_public_name: "Layout accordion")
+
+    get public_share_path(@genesis.public_id, layout: "acc")
+    assert_response :success
+    assert_equal "accordion", reader_payload_from_response["reader_layout"]
+  end
+
+  test "show ignores invalid layout param and defaults to expanded" do
+    @genesis.activate_share!(share_public_name: "Layout invalid")
+
+    get public_share_path(@genesis.public_id, layout: "foo")
+    assert_response :success
+    assert_equal "expanded", reader_payload_from_response["reader_layout"]
+  end
+
+  test "show accordion layout with deep link to child thread" do
+    child = create_child_thread(parent: @genesis, title: "Accordion child")
+    @genesis.activate_share!(included_threads: [child])
+
+    get public_share_path(@genesis.public_id, t: child.public_id, layout: "acc")
+    assert_response :success
+    payload = reader_payload_from_response
+    assert_equal "accordion", payload["reader_layout"]
+    assert_equal child.public_id, payload["initial_thread_public_id"]
+  end
+
+  test "show embeds bundle strand children in reader payload" do
+    seq_a = @project.sequences.create!(
+      kind: :sequence,
+      title: "Welcome email",
+      intent: "g",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "Step A" }],
+      is_term: false
+    )
+    seq_b = @project.sequences.create!(
+      kind: :sequence,
+      title: "Account setup",
+      intent: "g",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "Step B" }],
+      is_term: false
+    )
+    bundle = @project.sequences.create!(
+      kind: :bundle,
+      title: "Onboarding bundle",
+      intent: "b",
+      position: @project.sequences.bundles.maximum(:position).to_i + 1,
+      steps_data: [{ "sequence_id" => seq_a.id }, { "sequence_id" => seq_b.id }],
+      is_term: false
+    )
+    standalone = @project.sequences.create!(
+      kind: :sequence,
+      title: "Closing notes",
+      intent: "g",
+      position: @project.sequences.generative_sequences.maximum(:position).to_i + 1,
+      steps_data: [{ "content" => "Step C" }],
+      is_term: false
+    )
+    @genesis.update!(steps_data: [{ "bundle_id" => bundle.id }, { "sequence_id" => standalone.id }])
+    @genesis.activate_share!(share_public_name: "Bundle share")
+
+    get public_share_path(@genesis.public_id, layout: "acc")
+    assert_response :success
+    children = reader_payload_from_response.dig("threads", @genesis.public_id, "strand_children")
+    assert_equal "bundle", children[0]["kind"]
+    assert_equal 2, children[0]["sequences"].length
+    assert_equal "sequence", children[1]["kind"]
+  end
+
   private
 
   def reader_payload_from_response

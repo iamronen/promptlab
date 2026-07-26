@@ -417,6 +417,10 @@ body {
   display: none;
 }
 
+.sequence-editor--readonly [data-sequence-editor-add-step-affordance] {
+  display: none;
+}
+
 .sequence-editor--readonly .step-order-rail:not(.step-order-rail--thread-handle),
 .sequence-editor--readonly .step-actions-area {
   display: none !important;
@@ -1180,6 +1184,61 @@ body {
   display: flex;
   justify-content: flex-start;
   padding-top: 0.85rem;
+}
+
+.step-row--add-step-affordance {
+  --add-step-affordance-min-height: calc(3 * 1.55em + 2 * var(--step-strip-pad-block, 0.45rem));
+}
+
+@supports (height: 1lh) {
+  .step-row--add-step-affordance {
+    --add-step-affordance-min-height: calc(3lh + 2 * var(--step-strip-pad-block, 0.45rem));
+  }
+}
+
+.add-step-affordance-card {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.add-step-affordance-number-spacer {
+  visibility: hidden;
+}
+
+.add-step-affordance {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--add-step-affordance-min-height);
+  margin: 0;
+  padding-block: var(--step-strip-pad-block, 0.45rem);
+  padding-inline: 1em;
+  border: 2px dashed #9ca3af;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b7280;
+  font: inherit;
+  font-size: inherit;
+  line-height: 1.55;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.add-step-affordance:hover {
+  border-color: #6b7280;
+  background: #f9fafb;
+  color: #4b5563;
+}
+
+.add-step-affordance:focus-visible {
+  outline: none;
+  border-color: #6b7280;
+  background: #f9fafb;
+  box-shadow: 0 0 0 3px rgba(156, 163, 175, 0.35);
 }
 
 .add-step-button {

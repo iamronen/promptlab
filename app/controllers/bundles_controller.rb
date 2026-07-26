@@ -30,18 +30,34 @@ class BundlesController < ApplicationController
   end
 
   def create
-    scope = @project.sequences.bundles
-    position = scope.maximum(:position).to_i + 1
-    sequence = @project.sequences.create!(
-      kind: :bundle,
-      title: Sequence::BUNDLE_DEFAULT_TITLE,
-      intent: Sequence::BUNDLE_DEFAULT_INTENT,
-      position: position,
-      steps_data: [],
-      is_term: false
-    )
+    weave_thread_public_id = parse_sequence_public_id(params[:weave_thread])
+    sequence = nil
 
-    redirect_to edit_project_bundle_path(@project, sequence, **workspace_editor_redirect_options),
+    ActiveRecord::Base.transaction do
+      scope = @project.sequences.bundles
+      position = scope.maximum(:position).to_i + 1
+      sequence = @project.sequences.create!(
+        kind: :bundle,
+        title: Sequence::BUNDLE_DEFAULT_TITLE,
+        intent: Sequence::BUNDLE_DEFAULT_INTENT,
+        position: position,
+        steps_data: [],
+        is_term: false
+      )
+
+      SequenceStrandPlacement.attach_bundle!(
+        @project,
+        sequence,
+        weave_thread_public_id: weave_thread_public_id
+      )
+    end
+
+    redirect_opts = workspace_editor_redirect_options
+    host_thread = sequence.strand_host_thread
+    wt = weave_thread_public_id.presence || host_thread&.public_id
+    redirect_opts[:weave_thread] = wt if wt.present? && thread_public_id_exists?(wt)
+
+    redirect_to edit_project_bundle_path(@project, sequence, **redirect_opts),
                 notice: "Bundle created."
   rescue ActiveRecord::RecordInvalid
     redirect_to open_project_path(@project), alert: "Could not create bundle."
@@ -129,8 +145,9 @@ class BundlesController < ApplicationController
   end
 
   def destroy
+    deleted_bundle_public_id = @sequence.public_id
     if @sequence.destroy
-      if safe_workspace_editor_redirect?(params[:redirect_to])
+      if safe_redirect_after_bundle_destroy?(params[:redirect_to], deleted_bundle_public_id)
         redirect_to params[:redirect_to].to_s, notice: "Bundle deleted."
       else
         redirect_after_bundle_destroy
@@ -335,6 +352,15 @@ class BundlesController < ApplicationController
       return false
     end
     true
+  end
+
+  def safe_redirect_after_bundle_destroy?(path, deleted_bundle_public_id)
+    return false unless safe_workspace_editor_redirect?(path)
+
+    uri = URI.parse("#{request.base_url}#{path}")
+    uri.path != edit_project_bundle_path(@project, deleted_bundle_public_id)
+  rescue URI::InvalidURIError
+    false
   end
 
   def redirect_after_bundle_destroy

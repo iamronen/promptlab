@@ -605,7 +605,9 @@ class SequencesWorkspaceModesTest < ActionDispatch::IntegrationTest
 
     get edit_project_sequence_path(@project, @seq, weave_thread: genesis.public_id)
     assert_response :success
-    assert_select "button[data-action='thread-strand-panel#copySequenceStructured']", text: "Copy Sequence"
+    assert_select "button[data-action='thread-strand-panel#toggleOrderSubmenu'][data-submenu-id='copy-sequence']", text: /Copy/
+    assert_select "button[data-action='thread-strand-panel#copySequenceAsText']", text: "As Text"
+    assert_select "button[data-action='thread-strand-panel#copySequenceStructured']", text: "As Sequence"
     assert_select "button[data-action='thread-strand-panel#pasteSequenceReplace']", text: "Replace"
     assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='sequence'][hidden]"
     assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='bundle'][hidden]"
@@ -673,8 +675,9 @@ class SequencesWorkspaceModesTest < ActionDispatch::IntegrationTest
     assert_select ".thread-embed-sequence-step-drag-handle[data-action*='toggleThreadEmbedStepHandleMenu']"
     assert_select ".thread-embed-sequence-step-drag-handle[data-action*='mousedown->sequence-editor#armDrag']"
     assert_select ".nested-sequence-editor .step-order-rail--thread-handle.prompt-thread-step-handle-rail"
-    assert_select "button[data-action='sequence-editor#copyPipelineChildAsText']", text: "Copy as text"
-    assert_select "button[data-action='sequence-editor#copyPipelineChildStructured']", text: "Copy Sequence"
+    assert_select ".step-menu-submenu-title", text: /Copy/
+    assert_select "button[data-action='sequence-editor#copyPipelineChildAsText']", text: "As Text"
+    assert_select "button[data-action='sequence-editor#copyPipelineChildStructured']", text: "As Sequence"
     assert_select ".clipboard-paste-menu-group[data-clipboard-paste-group='sequence'][hidden]"
   end
 
@@ -685,6 +688,8 @@ class SequencesWorkspaceModesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select %[turbo-frame##{frame_id}]
     assert_select ".prompt-thread-step-handle-rail .thread-embed-sequence-step-drag-handle[data-action*='mousedown->sequence-editor#armDrag']"
+    assert_select "[data-sequence-editor-add-step-affordance] .add-step-affordance", text: "Add Step"
+    assert_select ".prompt-thread-steps-list button.add-step-button", count: 0
   end
 
   test "thread embed sequence frame shows thread-branch indicator when anchored child threads exist" do

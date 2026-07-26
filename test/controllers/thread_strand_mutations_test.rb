@@ -76,6 +76,26 @@ class ThreadStrandMutationsTest < ActionDispatch::IntegrationTest
     assert_equal :sequence, pairs.last[0]
   end
 
+  test "thread_insert_sequence works when share is enabled but project disallows sharing" do
+    @genesis.activate_share!(share_public_name: "Public Genesis")
+    @project.update!(sharing_allowed: false)
+    dest = open_project_path(@project)
+
+    assert_difference -> { @project.sequences.generative_sequences.count }, +1 do
+      post thread_insert_sequence_project_sequence_path(@project, @genesis),
+           params: {
+             autosave: "1",
+             insert: "end",
+             redirect_to: dest,
+             weave_thread: @genesis.public_id
+           },
+           headers: { "Accept" => "application/json" }
+    end
+    assert_response :created
+    assert_equal :sequence, @genesis.reload.strand_step_pairs.last[0]
+    assert @genesis.share_state_enabled?
+  end
+
   test "thread_insert_sequence inserts before a bundle step" do
     dest = open_project_path(@project)
     assert_difference -> { @project.sequences.generative_sequences.count }, +1 do
@@ -219,6 +239,21 @@ class ThreadStrandMutationsTest < ActionDispatch::IntegrationTest
     assert_match(/focus_transformation_id=#{new_seq.public_id}/, loc)
     assert_no_match(/editor_mode=/, loc)
     assert_no_match(/thread_partner=/, loc)
+  end
+
+  test "thread_fork_strand creates child thread anchored on pipeline sequence inside bundle" do
+    dest = open_project_path(@project)
+    assert_difference -> { @project.sequences.threads.count }, +1 do
+      post thread_fork_strand_project_sequence_path(@project, @genesis),
+           params: { parent_generative_sequence_id: @g.public_id, redirect_to: dest, thread_title: "Pipeline branch" }
+    end
+    assert_response :redirect
+    child = @project.sequences.threads.where(is_genesis: false, is_orphans: false).order(:id).last
+    node = ThreadNode.find_by(child_thread: child)
+    assert_equal "Pipeline branch", child.title
+    assert_equal @genesis.id, node.parent_thread_id
+    assert_equal @t1.id, node.parent_bundle_id
+    assert_equal @g.id, node.parent_generative_sequence_id
   end
 
   test "thread_fork_strand rejects blank thread title" do

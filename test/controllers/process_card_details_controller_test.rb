@@ -155,6 +155,23 @@ class ProcessCardDetailsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".process-card-modal-footer"
   end
 
+  test "show open in thread for sequence attached on create" do
+    orphans = @project.orphans_thread
+
+    post project_sequences_path(@project)
+    created = @project.sequences.generative_sequences.order(:id).last
+
+    assert_equal orphans, created.strand_host_thread
+
+    get project_process_card_path(@project, created), headers: { "Turbo-Frame" => "process_card_modal" }
+    assert_response :success
+    assert_select ".process-card-modal-footer a", text: "Open in Thread" do |links|
+      href = links.first["href"]
+      assert_includes href, "weave_thread=#{orphans.public_id}"
+      assert_includes href, "focus_transformation_id=#{created.public_id}"
+    end
+  end
+
   test "show sequence card excludes default process taxonomy from body metadata and renders footer process host" do
     process_taxonomy =
       @project.taxonomies.create!(

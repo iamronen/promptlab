@@ -1944,6 +1944,22 @@
     @apply mt-3 border-0 pt-2;
   }
 
+  .bundle-modal-shell--thread-embed .add-step-affordance {
+    @apply rounded-lg border-dashed border-gray-400 bg-transparent text-gray-500 dark:border-gray-500 dark:text-gray-400;
+  }
+
+  .bundle-modal-shell--thread-embed .add-step-affordance:hover {
+    @apply border-gray-500 bg-gray-50 text-gray-600 dark:border-gray-400 dark:bg-gray-800/50 dark:text-gray-300;
+  }
+
+  .bundle-modal-shell--thread-embed .add-step-affordance:focus-visible {
+    @apply border-gray-500 bg-gray-50 shadow-[0_0_0_3px_rgba(156,163,175,0.35)] dark:border-gray-400 dark:bg-gray-800/50;
+  }
+
+  .bundle-modal-shell--thread-embed article.add-step-affordance-card {
+    @apply border-0 bg-transparent shadow-none;
+  }
+
   .bundle-modal-shell--thread-embed article.step-card.prompt-thread-step-card {
     @apply rounded-xl border-0 bg-transparent shadow-none dark:bg-transparent;
   }
@@ -4131,7 +4147,9 @@
   }
 
   .bundle-modal-shell--thread-embed .thread-editor-thread-branch-indicator-tail {
-    --thread-branch-tail-bridge-up: calc(0.85rem + 2.25rem);
+    --thread-branch-tail-bridge-up: calc(
+      var(--steps-list-row-gap, 0.22em) + 3 * 1.55em + 2 * var(--step-strip-pad-block, 0.32rem)
+    );
     /*
      * Continue the inner timeline toward the next bundle pipeline slot (inherits
      * --bundle-pipeline-strand-bridge-* from .bundle-pipeline-steps-list; defaults collapse to ~3px).
@@ -5081,6 +5099,84 @@
 
   .public-share-reader-body {
     @apply flex flex-col gap-8;
+  }
+
+  .public-share-reader-body--accordion {
+    @apply gap-3;
+  }
+
+  .public-share-reader-bundle-group-label-row {
+    @apply rounded-lg border border-solid border-prompt-chrome-border bg-white;
+  }
+
+  .public-share-reader-bundle-group-label {
+    @apply m-0 flex min-w-0 items-center gap-2 px-3 py-3 text-xl font-bold text-prompt-heading;
+  }
+
+  .public-share-reader-bundle-empty {
+    @apply m-0 mb-2 text-sm text-prompt-muted;
+    padding-left: var(--public-share-reader-content-indent);
+  }
+
+  .public-share-reader-accordion-bundle-group {
+    @apply flex flex-col gap-2;
+    padding-left: var(--public-share-reader-content-indent);
+  }
+
+  .public-share-reader-accordion-item {
+    @apply rounded-lg border border-solid border-prompt-chrome-border bg-white;
+  }
+
+  .public-share-reader-accordion-heading {
+    @apply m-0;
+  }
+
+  .public-share-reader-accordion-trigger {
+    @apply flex w-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-3 text-left text-xl font-bold text-prompt-heading hover:bg-prompt-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-300;
+  }
+
+  .public-share-reader-accordion-chevron {
+    @apply ml-auto inline-flex shrink-0 text-prompt-muted transition-transform duration-200;
+  }
+
+  .public-share-reader-accordion-trigger[aria-expanded="true"] .public-share-reader-accordion-chevron {
+    transform: rotate(180deg);
+  }
+
+  .public-share-reader-accordion-panel {
+    @apply border-t border-solid border-prompt-chrome-border px-3 pb-3 pt-2;
+  }
+
+  .public-share-reader-accordion-panel .public-share-reader-steps {
+    padding-left: 0;
+  }
+
+  .public-share-reader-accordion-trigger--solo {
+    @apply cursor-default hover:bg-transparent focus-visible:ring-0;
+  }
+
+  .public-share-reader-accordion-panel--solo {
+    @apply border-t-0 px-3 pb-3 pt-0;
+  }
+
+  .public-share-reader-drawer-list-item--bundle-label {
+    @apply px-3 py-1.5;
+  }
+
+  .public-share-reader-drawer-bundle-label {
+    @apply block text-sm font-semibold text-prompt-muted;
+  }
+
+  .public-share-reader-drawer-list-item--muted {
+    @apply px-3 py-1;
+  }
+
+  .public-share-reader-drawer-muted {
+    @apply block text-sm text-prompt-muted;
+  }
+
+  .public-share-reader-drawer-item--indented {
+    padding-left: calc(0.75rem + var(--public-share-reader-content-indent));
   }
 
   .public-share-reader-content-shell .public-share-reader-strand-title,
