@@ -1,0 +1,32 @@
+# Vocabulary for sequential/ language-base metadata (from Unfold v0.2).
+# Frontmatter / block fields use the keys below; labels are for humans.
+
+taxonomies:
+  status: # Make Status
+    cardinality: one
+    process_tracking: true
+    applies_to: [sequence]
+    terms:
+      - seed
+      - preparing
+      - ready
+      - making
+      - made
+      - broken
+    end_states:
+      - made
+
+  context:
+    cardinality: many
+    applies_to: [sequence]
+    terms:
+      - vision
+      - technology-stack
+      - information-architecture
+      - functional-architecture
+      - drawing-rendering
+      - playback-rendering
+      - ux-ui
+      - boundary
+      - testing
+      - problem-statement
